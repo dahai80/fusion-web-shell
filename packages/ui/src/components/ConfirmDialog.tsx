@@ -8,7 +8,7 @@ export interface ConfirmDialogProps {
     cancelLabel?: string;
     /** Destructive: red confirm button. */
     danger?: boolean;
-    /** Deletion guard: user must type this name to enable confirm (spec §5.1). */
+    /** Deletion guard: user must type this name to enable confirmation (spec §5.1). */
     confirmName?: string;
     onConfirm(): void;
     onCancel(): void;

@@ -157,7 +157,7 @@ describe('@fusion/web-ui ChatThread (issue #55)', () => {
 });
 
 describe('@fusion/web-ui ChatThread output contract (issue #57)', () => {
-    it('tool-call steps render ⚡ mutation / ◇ read markers with label and duration', () => {
+    it('tool-call steps render mutation / read markers with label and duration', () => {
         const html = renderToStaticMarkup(
             <ChatThread
                 messages={[

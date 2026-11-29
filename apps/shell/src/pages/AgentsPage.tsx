@@ -524,7 +524,7 @@ export function AgentsPage() {
                 ].map(([k, v]) => (
                     <div key={k} className="rounded-xl border border-border bg-bg-elevated p-3.5">
                         <div className="text-xs text-text-muted">{k}</div>
-                        <div className="mt-1 text-2xl font-bold text-text-primary">{v}</div>
+                        <div className="mt-1 text-2xl font-semibold text-text-primary">{v}</div>
                     </div>
                 ))}
                 <button
@@ -533,7 +533,7 @@ export function AgentsPage() {
                     className="rounded-xl border border-border bg-bg-elevated p-3.5 text-left hover:border-brand"
                 >
                     <div className="text-xs text-text-muted">{t('今日 token', 'Tokens today')}</div>
-                    <div className="mt-1 text-2xl font-bold text-text-primary">
+                    <div className="mt-1 text-2xl font-semibold text-text-primary">
                         {tokensSummary.total.toLocaleString()}
                     </div>
                     <div className="mt-0.5 text-[10px] text-text-muted">

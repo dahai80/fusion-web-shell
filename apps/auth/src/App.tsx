@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
     ApiPendingError,
@@ -198,7 +199,10 @@ export function App() {
         <div className="flex min-h-screen flex-col items-center justify-center bg-paper p-4">
             <div className="w-full max-w-sm">
                 <div className="mb-5 text-center">
-                    <div className="text-2xl font-semibold tracking-tight text-ink">✳ Fusion</div>
+                    <div className="text-2xl font-semibold tracking-tight text-ink">
+                        <Sparkles aria-hidden className="mr-1.5 inline h-5 w-5 align-[-3px]" />
+                        Fusion
+                    </div>
                     <div className="mt-1 text-xs text-subtle">{t('welcome', lang)}</div>
                     {returnPath ? (
                         <div className="mt-1 text-[11px] text-subtle/80">

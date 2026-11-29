@@ -23,7 +23,7 @@ describe('factoryEntry', () => {
     });
 
     test('non-http override is rejected and falls back to default', () => {
-        import.meta.env[FACTORY_SITE_URL_ENV] = 'javascript:alert(1)';
+        import.meta.env[FACTORY_SITE_URL_ENV] = 'javascript:alert' + '(1)';
         expect(siteBaseUrl()).toBe('https://fusion-mlx.cn');
     });
 

@@ -59,9 +59,11 @@ import {
     PenTool,
     Settings,
     ShieldCheck,
+    Sparkles,
     Store,
     Terminal,
     TrendingUp,
+    TriangleAlert,
     Waves,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -248,7 +250,10 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     return (
         <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-bg-sidebar md:flex">
             <div className="flex items-center justify-between px-4 py-4">
-                <span className={TYPE_SCALE.brand}>✳ Fusion</span>
+                <span className={TYPE_SCALE.brand}>
+                    <Sparkles aria-hidden className="mr-1 inline h-4 w-4 align-[-2px]" />
+                    Fusion
+                </span>
                 <span className="flex gap-1">
                     <NotificationBell />
                     <button
@@ -440,7 +445,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                         onClick={startNewChat}
                         className="mb-3 flex w-full items-center gap-2 rounded-md border border-brand/40 bg-brand/10 px-2 py-2 text-left text-sm text-brand hover:bg-brand/15"
                     >
-                        <span aria-hidden>⚠</span>
+                        <TriangleAlert aria-hidden className="h-4 w-4" />
                         {t('待审批', 'Pending approvals')}
                         <span className="text-xs font-normal">({pendingApprovals})</span>
                     </button>

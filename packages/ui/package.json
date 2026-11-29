@@ -13,7 +13,8 @@
         "./format": "./src/format.ts"
     },
     "dependencies": {
-        "@fusion/design-tokens": "workspace:*"
+        "@fusion/design-tokens": "workspace:*",
+        "lucide-react": "^0.462.0"
     },
     "scripts": {
         "typecheck": "tsc --noEmit",

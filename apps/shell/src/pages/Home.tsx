@@ -16,6 +16,7 @@ import { type ApprovalAction, type TaskItem, taskBucket, useTasks } from '@/stor
 import type { ModuleManifest } from '@/types/manifest';
 import type { ComposerChip } from '@fusion/web-ui';
 import { ChatThread, Composer } from '@fusion/web-ui';
+import { FolderOpen, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -39,40 +40,40 @@ const STATIC_CHIPS: ReadonlyArray<{
 }> = [
     {
         key: 'tidy',
-        label: '🧹 整理桌面',
-        labelEn: '🧹 Tidy desktop',
+        label: '整理桌面',
+        labelEn: 'Tidy desktop',
         moduleId: 'fusion-cowork',
         route: '/workflows?new=1',
         prefill: '整理桌面',
     },
     {
         key: 'weekly',
-        label: '📊 周报 readout',
-        labelEn: '📊 Weekly readout',
+        label: '周报 readout',
+        labelEn: 'Weekly readout',
         moduleId: 'fusion-cowork',
         route: '/workflows?new=1',
         prefill: '生成周报 readout',
     },
     {
         key: 'review',
-        label: '💻 代码评审',
-        labelEn: '💻 Code review',
+        label: '代码评审',
+        labelEn: 'Code review',
         moduleId: 'fusion-agent-studio',
         route: '/canvas?run=1',
         prefill: '代码评审',
     },
     {
         key: 'audit',
-        label: '💰 对账',
-        labelEn: '💰 Reconcile',
+        label: '对账',
+        labelEn: 'Reconcile',
         moduleId: 'fusion-cowork',
         route: '/workflows?new=1',
         prefill: '月度对账',
     },
     {
         key: 'research',
-        label: '🔍 研究',
-        labelEn: '🔍 Research',
+        label: '研究',
+        labelEn: 'Research',
         moduleId: 'fusion-agent-studio',
         route: '/canvas?run=1',
         prefill: '研究一下',
@@ -192,7 +193,7 @@ function ApprovalCard({
     return (
         <div className="mt-2 rounded-card border border-warning/50 bg-bg-muted p-3">
             <div className="flex items-center gap-2 text-xs text-text-secondary">
-                <span aria-hidden>⚠</span>
+                <TriangleAlert aria-hidden className="h-3.5 w-3.5" />
                 {ap.risk ? t(...RISK_LABEL[ap.risk]) : t('待审批', 'Pending approval')}
             </div>
             {ap.prompt ? <div className="mt-1 text-sm text-text-primary">{ap.prompt}</div> : null}
@@ -364,7 +365,7 @@ function ProjectsSection({
     return (
         <section className="rounded-card border border-border bg-bg-elevated">
             <h2 className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium text-text-primary">
-                <span aria-hidden>🗂</span>
+                <FolderOpen aria-hidden className="h-4 w-4" />
                 {t('项目 / 空间', 'Projects / Spaces')}
             </h2>
             {sources.map((m) => {

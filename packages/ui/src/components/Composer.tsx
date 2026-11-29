@@ -1,3 +1,4 @@
+import { ArrowUp, FileText, Image, Paperclip, Settings } from 'lucide-react';
 import {
     type ChangeEvent as ReactChangeEvent,
     type ClipboardEvent as ReactClipboardEvent,
@@ -88,7 +89,7 @@ export interface ComposerProps {
     stopHint?: string;
     busy?: boolean;
     disabled?: boolean;
-    /** icon-only ⬆ (default) or home pill with a fixed label (FCS-1 §2). */
+    /** icon-only arrow (default) or home pill with a fixed label (FCS-1 §2). */
     sendVariant?: 'icon' | 'pill';
     /** Fixed pill text — never swaps with state (label switching forbidden). */
     sendLabel?: string;
@@ -400,7 +401,7 @@ export function Composer({
             title={sendLabel}
             className={`flex shrink-0 items-center justify-center ${sendShape} ${sendColor} disabled:cursor-not-allowed`}
         >
-            <span aria-hidden>⬆</span>
+            <ArrowUp aria-hidden className="h-4 w-4" />
             {sendVariant === 'pill' ? <span>{sendLabel}</span> : null}
         </button>
     );
@@ -432,7 +433,7 @@ export function Composer({
                     <div className="flex flex-wrap gap-1.5 px-4 pt-3">
                         {attachments.map((a) => (
                             <span key={a.key} className={`${chipBase} flex items-center gap-1`}>
-                                <span aria-hidden>📄</span>
+                                <FileText aria-hidden className="h-3.5 w-3.5" />
                                 {a.label}
                                 <button
                                     type="button"
@@ -480,7 +481,7 @@ export function Composer({
                                 title="Attach"
                                 className={`flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 ${TOOL_DARK}`}
                             >
-                                <span aria-hidden>📎</span>
+                                <Paperclip aria-hidden className="h-4 w-4" />
                             </button>
                         </>
                     ) : null}
@@ -504,7 +505,7 @@ export function Composer({
                                 title="Image"
                                 className={`flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 ${TOOL_DARK}`}
                             >
-                                <span aria-hidden>🖼</span>
+                                <Image aria-hidden className="h-4 w-4" />
                             </button>
                         </>
                     ) : null}
@@ -551,7 +552,7 @@ export function Composer({
                     {params ? (
                         <ComposerPopup
                             buttonAria="parameters"
-                            buttonContent={<span aria-hidden>⚙</span>}
+                            buttonContent={<Settings aria-hidden className="h-4 w-4" />}
                             open={paramsOpen}
                             onOpenChange={setParamsOpen}
                             anchor="right"
@@ -803,7 +804,7 @@ export function ChatThread({
                                         onClick={() => onArtifactClick?.(a)}
                                         className="flex items-center gap-1.5 rounded-md border border-border bg-bg-muted px-2.5 py-1.5 text-xs text-text-primary hover:border-brand"
                                     >
-                                        <span aria-hidden>📄</span>
+                                        <FileText aria-hidden className="h-3.5 w-3.5" />
                                         {a.label}
                                     </button>
                                 ))}
