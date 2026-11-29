@@ -227,7 +227,7 @@ function PluginCard({
                 <div className="flex items-start gap-3">
                     <div
                         aria-hidden
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold ${p.iconClass}`}
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-semibold ${p.iconClass}`}
                     >
                         {p.iconChar}
                     </div>
@@ -327,7 +327,7 @@ function DetailDrawer({
                     <div className="flex items-center gap-3">
                         <div
                             aria-hidden
-                            className={`flex h-12 w-12 items-center justify-center rounded-2xl text-lg font-bold ${p.iconClass}`}
+                            className={`flex h-12 w-12 items-center justify-center rounded-2xl text-lg font-semibold ${p.iconClass}`}
                         >
                             {p.iconChar}
                         </div>

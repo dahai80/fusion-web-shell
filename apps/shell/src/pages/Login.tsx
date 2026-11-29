@@ -8,6 +8,7 @@ import {
 import { portalRedirectUri } from '@/lib/ssoRedirect';
 import { readToken, useAuth, writeToken } from '@/stores/auth';
 import { t, useLang } from '@/stores/lang';
+import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 /** Unified login (PRD §4.1): mandatory, no anonymous mode. */
@@ -96,7 +97,10 @@ export function LoginPage({ onAuthed }: { onAuthed(user: api.SessionUser, token:
     return (
         <div className="flex h-screen items-center justify-center bg-bg p-4">
             <div className="w-full max-w-sm rounded-card border border-border bg-bg-elevated p-6 shadow-overlay">
-                <div className="font-serif text-2xl font-normal text-text-primary">✳ Fusion</div>
+                <div className="font-serif text-2xl font-normal text-text-primary">
+                    <Sparkles aria-hidden className="mr-1.5 inline h-5 w-5 align-[-3px]" />
+                    Fusion
+                </div>
                 <div className="mb-4 mt-1 text-xs text-text-muted">{t('统一登录', 'Sign in')}</div>
                 <label className="block text-xs text-text-muted" htmlFor="username">
                     {t('用户名', 'Username')}

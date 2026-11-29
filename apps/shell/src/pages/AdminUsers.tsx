@@ -567,6 +567,7 @@ function RolesPanel() {
     const [classes, setClasses] = useState<Set<string>>(new Set());
     const [msg, setMsg] = useState('');
     const [ok, setOk] = useState(true);
+    const [confirmRole, setConfirmRole] = useState<string | null>(null);
 
     const reload = useCallback(async () => {
         // Issue #46: one 404 marks the surface pending for the session.
@@ -618,16 +619,9 @@ function RolesPanel() {
             });
     };
 
-    const remove = (role: string) => {
-        if (
-            !window.confirm(
-                t(
-                    `删除角色 '${role}'？需先转移其用户。`,
-                    `Delete role '${role}'? Reassign its users first.`
-                )
-            )
-        )
-            return;
+    const remove = (role: string) => setConfirmRole(role);
+
+    const performRemove = (role: string) => {
         api.deleteRole(role)
             .then(() => {
                 setOk(true);
@@ -786,6 +780,19 @@ function RolesPanel() {
                     </details>
                 </>
             )}
+            <ConfirmDialog
+                open={confirmRole !== null}
+                danger
+                title={t(`删除角色 '${confirmRole ?? ''}'`, `Delete role '${confirmRole ?? ''}'`)}
+                description={t('需先转移其用户。', 'Reassign its users first.')}
+                confirmLabel={t('删除', 'Delete')}
+                onCancel={() => setConfirmRole(null)}
+                onConfirm={() => {
+                    const role = confirmRole;
+                    setConfirmRole(null);
+                    if (role) performRemove(role);
+                }}
+            />
         </section>
     );
 }
@@ -809,6 +816,7 @@ function MenuPermissionsPanel() {
     const [ok, setOk] = useState(true);
     const [newId, setNewId] = useState('');
     const [newLabel, setNewLabel] = useState('');
+    const [confirmMenu, setConfirmMenu] = useState<string | null>(null);
     const [newHref, setNewHref] = useState('');
 
     const reload = useCallback(async () => {
@@ -919,13 +927,9 @@ function MenuPermissionsPanel() {
         setNewHref('');
     };
 
-    const deleteMenu = (id: string) => {
-        if (
-            !window.confirm(
-                t(`从所有角色移除菜单 '${id}'？`, `Remove menu '${id}' from all roles?`)
-            )
-        )
-            return;
+    const deleteMenu = (id: string) => setConfirmMenu(id);
+
+    const performDeleteMenu = (id: string) => {
         const next = menus.filter((m) => m.id !== id);
         setMenus(next);
         // Grid keys are menu-id based, so surviving rows keep their roles.
@@ -1099,6 +1103,19 @@ function MenuPermissionsPanel() {
                     </details>
                 </>
             )}
+            <ConfirmDialog
+                open={confirmMenu !== null}
+                danger
+                title={t(`移除菜单 '${confirmMenu ?? ''}'`, `Remove menu '${confirmMenu ?? ''}'`)}
+                description={t('将从所有角色移除该菜单。', 'The menu is removed from all roles.')}
+                confirmLabel={t('移除', 'Remove')}
+                onCancel={() => setConfirmMenu(null)}
+                onConfirm={() => {
+                    const id = confirmMenu;
+                    setConfirmMenu(null);
+                    if (id) performDeleteMenu(id);
+                }}
+            />
         </section>
     );
 }
