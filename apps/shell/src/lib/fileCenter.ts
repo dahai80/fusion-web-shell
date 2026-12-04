@@ -21,12 +21,11 @@ let clientInstance: ArtifactsClient | null = null;
 export function artifactsClient(): ArtifactsClient {
     if (!clientInstance) {
         // Authorization rides the shared session cookie; the client's apiKey
-        // option stays unset on purpose. fetch is wrapped (not passed bare):
-        // the client stores the function reference and calls it without a
-        // receiver, which throws "Illegal invocation" in browsers.
+        // option stays unset on purpose. The wrapper workaround for the bare
+        // fetch reference (artifacts-engine#145) is gone as of client 0.7.24 —
+        // the client now binds the default fetch to globalThis itself.
         clientInstance = new ArtifactsClient(RPC_PATH, {
             timeoutMs: 15000,
-            fetch: ((...args: Parameters<typeof fetch>) => fetch(...args)) as typeof fetch,
         });
     }
     return clientInstance;

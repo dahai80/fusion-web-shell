@@ -1,6 +1,6 @@
 {
     "name": "@fusion/artifacts-client",
-    "version": "0.7.22",
+    "version": "0.7.26",
     "description": "Vendored copy of the official fusion-artifacts-engine TS client (client-rpc@0.7.22, issue #141). Sync source: fusion-artifacts-engine/client-rpc; drift is caught by the bundled contract/rpc-surface.json assertion.",
     "license": "Apache-2.0",
     "type": "module",
