@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     computeConsoleMetrics,
+    createRunStreamManager,
     draftArms,
     parseCatalogPrice,
     parseDeliveryOrder,
@@ -127,5 +128,137 @@ describe('parseCatalogPrice + parseDeliveryOrder', () => {
     test('order row requires order_no', () => {
         expect(parseDeliveryOrder({ price_cny: 5 })).toBeNull();
         expect(parseDeliveryOrder({ order_no: 'D1', stage: 3 })?.stage).toBe('');
+    });
+});
+
+// ---- run event streams (issue #204) ----
+
+interface FakeSink {
+    onFrame: (frame: { event: string; data: string }) => void;
+    onError: (err: unknown) => void;
+    onEnd: () => void;
+}
+
+function makeFakeOpen(opened: string[], logClosed: string[]) {
+    const sinks = new Map<string, FakeSink>();
+    const openImpl = (
+        url: string,
+        _token: string,
+        onFrame: FakeSink['onFrame'],
+        onError: FakeSink['onError'],
+        onEnd?: FakeSink['onEnd']
+    ): { close(): void } => {
+        const runId = /runs\/([^/]+)\/events/.exec(url)?.[1] ?? '';
+        opened.push(runId);
+        sinks.set(runId, { onFrame, onError, onEnd: onEnd ?? (() => undefined) });
+        return {
+            close() {
+                logClosed.push(runId);
+                sinks.delete(runId);
+            },
+        };
+    };
+    return { openImpl, sinks };
+}
+
+describe('parseOpsLead run binding (issue #204)', () => {
+    test('exposes bound run_id, null while unbound', () => {
+        expect(parseOpsLead({ id: 1, run_id: 'run-abc' })?.runId).toBe('run-abc');
+        expect(parseOpsLead({ id: 1 })?.runId).toBeNull();
+        expect(parseOpsLead({ id: 1, run_id: '' })?.runId).toBeNull();
+        expect(parseOpsLead({ id: 1, run_id: 42 })?.runId).toBeNull();
+    });
+});
+
+describe('createRunStreamManager', () => {
+    test('opens one stream per unique run, closes removed, closeAll shuts all', () => {
+        const opened: string[] = [];
+        const closed: string[] = [];
+        const { openImpl } = makeFakeOpen(opened, closed);
+        const manager = createRunStreamManager({
+            token: 'tok',
+            onActivity: () => undefined,
+            onHealthChange: () => undefined,
+            openImpl,
+        });
+        manager.update(['r1', 'r2', 'r1']);
+        expect(opened.sort()).toEqual(['r1', 'r2']);
+        manager.update(['r2']);
+        expect(closed).toEqual(['r1']);
+        manager.closeAll();
+        expect(closed.sort()).toEqual(['r1', 'r2']);
+        // update after closeAll is a no-op (manager is terminal)
+        manager.update(['r3']);
+        expect(opened.sort()).toEqual(['r1', 'r2']);
+    });
+
+    test('run_update/snapshot frames debounce into one activity tick, ping ignored', async () => {
+        const opened: string[] = [];
+        const closed: string[] = [];
+        const { openImpl, sinks } = makeFakeOpen(opened, closed);
+        let ticks = 0;
+        let health = -1;
+        const manager = createRunStreamManager({
+            token: 'tok',
+            onActivity: () => {
+                ticks += 1;
+            },
+            onHealthChange: (live) => {
+                health = live;
+            },
+            openImpl,
+            activityDebounceMs: 10,
+        });
+        manager.update(['r1']);
+        const sink = sinks.get('r1');
+        expect(sink).toBeDefined();
+        sink!.onFrame({ event: 'snapshot', data: '{}' });
+        sink!.onFrame({ event: 'ping', data: '' });
+        sink!.onFrame({ event: 'node_end', data: '{}' });
+        sink!.onFrame({ event: 'run_paused', data: '{}' });
+        expect(health).toBe(1);
+        await Bun.sleep(40);
+        expect(ticks).toBe(1);
+        manager.closeAll();
+    });
+
+    test('stream drop degrades health then reconnects with backoff; frame resets failures', async () => {
+        const opened: string[] = [];
+        const closed: string[] = [];
+        const { openImpl, sinks } = makeFakeOpen(opened, closed);
+        const healthLog: number[] = [];
+        const manager = createRunStreamManager({
+            token: 'tok',
+            onActivity: () => undefined,
+            onHealthChange: (live) => healthLog.push(live),
+            openImpl,
+            backoffMs: 15,
+        });
+        manager.update(['r1']);
+        expect(opened).toEqual(['r1']);
+        sinks.get('r1')!.onError(new Error('stream killed'));
+        expect(healthLog.at(-1)).toBe(0);
+        await Bun.sleep(60);
+        expect(opened.length).toBe(2);
+        sinks.get('r1')!.onFrame({ event: 'snapshot', data: '{}' });
+        expect(healthLog.at(-1)).toBe(1);
+        manager.closeAll();
+    });
+
+    test('caps concurrent streams at maxStreams', () => {
+        const opened: string[] = [];
+        const closed: string[] = [];
+        const { openImpl } = makeFakeOpen(opened, closed);
+        const manager = createRunStreamManager({
+            token: 'tok',
+            onActivity: () => undefined,
+            onHealthChange: () => undefined,
+            openImpl,
+            maxStreams: 1,
+        });
+        manager.update(['a', 'b', 'c']);
+        expect(opened).toEqual(['a']);
+        manager.closeAll();
+        expect(closed).toEqual(['a']);
     });
 });

@@ -4,9 +4,12 @@ import {
     type DeliveryOrder,
     LEAD_STATUSES,
     type OpsLead,
+    type RunStreamManager,
     approveOpsLead,
+    createRunStreamManager,
     discardOpsLead,
     draftArms,
+    draftOpsLead,
     fetchDeliveryOrders,
     fetchOpsCatalog,
     fetchOpsLeads,
@@ -18,21 +21,24 @@ import { useAuth } from '@/stores/auth';
 import { t, useLang } from '@/stores/lang';
 import { EmptyState, ErrorState, MetricTile } from '@fusion/web-ui';
 import { AlertTriangle, Cloud, Inbox, Lock, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Factory ops console (issue #197, plan §4.3): operator surface over the
  * cowork demand/delivery engine through the gateway shell proxy. Metrics
  * cards + lead inbox + dual-draft A/B detail + delivery rail. Zero mock
  * data (site#102 rule): every number comes from the engine endpoints and
- * is parsed defensively (opsConsole.ts). Admin-role gated; polling refresh
- * until the engine ships an SSE/outbox surface (plan ruling A1 fallback).
+ * is parsed defensively (opsConsole.ts). Admin-role gated. Refresh (issue
+ * #204): SSE push over the bound lead runs' event streams moves run-derived
+ * cards within ~1s; the interval poller stays as fallback (60s while a
+ * stream is live, 15s degraded) and covers non-run-derived cards.
  */
 
 type LoadState = 'loading' | 'ready' | 'error';
 type ConsoleTab = 'leads' | 'delivery';
 
 const POLL_MS = 15000;
+const FALLBACK_POLL_MS = 60000;
 
 const STATUS_CHIP: Record<string, string> = {
     normalized: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
@@ -61,6 +67,7 @@ function fmtTime(unix: number): string {
 export function OpsConsolePage() {
     useLang((l) => l.lang);
     const me = useAuth((s) => s.user);
+    const token = useAuth((s) => s.token);
     const [tab, setTab] = useState<ConsoleTab>('leads');
     const [state, setState] = useState<LoadState>('loading');
     const [error, setError] = useState<string | null>(null);
@@ -70,9 +77,19 @@ export function OpsConsolePage() {
     const [catalog, setCatalog] = useState<unknown>(null);
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [liveStreams, setLiveStreams] = useState(0);
     const reload = useRef(false);
+    const managerRef = useRef<RunStreamManager | null>(null);
+    const runIdsRef = useRef<string[]>([]);
+    const filterRef = useRef('');
 
     const isAdmin = Boolean(me && (me.roles.includes('admin') || me.permissions.includes('*')));
+
+    // Runs to watch: deduped run_ids of the loaded leads (cowork#672 binding).
+    const runIds = useMemo(
+        () => [...new Set(leads.map((l) => l.runId).filter((id): id is string => Boolean(id)))],
+        [leads]
+    );
 
     const load = useCallback(async (statusFilterValue: string) => {
         if (reload.current) return;
@@ -98,15 +115,61 @@ export function OpsConsolePage() {
     }, []);
 
     useEffect(() => {
+        filterRef.current = statusFilter;
+    }, [statusFilter]);
+
+    // SSE lifecycle (issue #204): one stream per bound lead run; run events
+    // debounce into a targeted reload so cards move without a poll tick.
+    // Hidden tab drops the subscription; visible reopens + refreshes once.
+    useEffect(() => {
+        if (!isAdmin || !token) return;
+        const open = () => {
+            managerRef.current?.closeAll();
+            const manager = createRunStreamManager({
+                token,
+                onActivity: () => void load(filterRef.current),
+                onHealthChange: setLiveStreams,
+            });
+            managerRef.current = manager;
+            manager.update(runIdsRef.current);
+        };
+        open();
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                open();
+                void load(filterRef.current);
+            } else {
+                managerRef.current?.closeAll();
+                managerRef.current = null;
+                setLiveStreams(0);
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibility);
+            managerRef.current?.closeAll();
+            managerRef.current = null;
+            setLiveStreams(0);
+        };
+    }, [isAdmin, token, load]);
+
+    useEffect(() => {
+        runIdsRef.current = runIds;
+        managerRef.current?.update(runIds);
+    }, [runIds]);
+
+    // Polling fallback (kept per issue #204): light 60s cadence while SSE is
+    // healthy, 15s degraded — covers non-run-derived cards and reconnects.
+    const pollMs = liveStreams > 0 ? FALLBACK_POLL_MS : POLL_MS;
+    useEffect(() => {
         if (!isAdmin) return;
         void load(statusFilter);
         fetchOpsCatalog()
             .then(setCatalog)
             .catch((err) => console.warn('[ops-console] catalog load failed', err));
-        // Polling fallback (ruling A1): no demand/delivery SSE surface yet.
-        const timer = window.setInterval(() => void load(statusFilter), POLL_MS);
+        const timer = window.setInterval(() => void load(statusFilter), pollMs);
         return () => window.clearInterval(timer);
-    }, [isAdmin, load, statusFilter]);
+    }, [isAdmin, load, statusFilter, pollMs]);
 
     if (me && !isAdmin) {
         return (
@@ -132,9 +195,12 @@ export function OpsConsolePage() {
                     </h1>
                     <p className="text-xs text-text-secondary">
                         {t(
-                            'demand 引擎 + 交付轨真实数据 · 15s 自动刷新',
-                            'live demand engine + delivery rail · 15s auto refresh'
+                            'demand 引擎 + 交付轨真实数据 · SSE 实时推送 · 轮询兜底',
+                            'live demand engine + delivery rail · SSE push · polling fallback'
                         )}
+                        {liveStreams > 0
+                            ? ` · ${t(`${liveStreams} 路事件流`, `${liveStreams} live stream${liveStreams === 1 ? '' : 's'}`)}`
+                            : ''}
                     </p>
                 </div>
                 <button
@@ -381,6 +447,7 @@ function LeadDetail({
     );
     const [text, setText] = useState<string>(lead.draftFinal || '');
     const [busy, setBusy] = useState(false);
+    const [draftBusy, setDraftBusy] = useState(false);
     const arms = draftArms(lead);
     const armA = arms[0] ?? null;
     const armB = arms[1] ?? null;
@@ -421,6 +488,21 @@ function LeadDetail({
             onChanged();
         } else {
             pushToast('error', `${t('弃单失败', 'Discard failed')}: ${res.detail}`);
+        }
+    };
+
+    // Per-lead draft trigger (cowork#652): the engine endpoint is inline, so
+    // the card refreshes from the response — no poll tick involved. Parked
+    // leads need force=true (engine 409s the match gate otherwise).
+    const triggerDraft = async () => {
+        setDraftBusy(true);
+        const res = await draftOpsLead(lead.id, lead.status === 'parked');
+        setDraftBusy(false);
+        if (res.ok) {
+            pushToast('success', t('双草稿已生成', 'Drafts generated'));
+            onChanged();
+        } else {
+            pushToast('error', `${t('起草失败', 'Draft failed')}: ${res.detail}`);
         }
     };
 
@@ -561,15 +643,31 @@ function LeadDetail({
                     </button>
                 </div>
             ) : (
-                <p className="text-xs text-text-secondary">
-                    {t('当前状态', 'Current status')}: {lead.status}
-                    {lead.draftPick
-                        ? ` · ${t('已选', 'picked')} ${lead.draftPick.toUpperCase()}`
-                        : ''}
-                    {lead.editDistance >= 0
-                        ? ` · ${t('改写距离', 'edit distance')} ${lead.editDistance}`
-                        : ''}
-                </p>
+                <div className="flex items-center gap-2">
+                    <p className="text-xs text-text-secondary">
+                        {t('当前状态', 'Current status')}: {lead.status}
+                        {lead.draftPick
+                            ? ` · ${t('已选', 'picked')} ${lead.draftPick.toUpperCase()}`
+                            : ''}
+                        {lead.editDistance >= 0
+                            ? ` · ${t('改写距离', 'edit distance')} ${lead.editDistance}`
+                            : ''}
+                    </p>
+                    {!lead.draftA &&
+                    !lead.draftB &&
+                    !['spam', 'discarded', 'approved'].includes(lead.status) ? (
+                        <button
+                            type="button"
+                            disabled={draftBusy}
+                            onClick={() => void triggerDraft()}
+                            className="rounded-lg border border-border px-3 py-1.5 text-xs text-text-primary hover:border-brand disabled:opacity-50"
+                        >
+                            {draftBusy
+                                ? t('生成中…', 'Generating…')
+                                : t('生成双草稿', 'Generate dual drafts')}
+                        </button>
+                    ) : null}
+                </div>
             )}
         </section>
     );

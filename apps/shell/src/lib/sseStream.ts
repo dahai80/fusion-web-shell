@@ -73,7 +73,8 @@ export function openSseStream(
     url: string,
     token: string,
     onFrame: (frame: SseFrame) => void,
-    onError: (err: unknown) => void
+    onError: (err: unknown) => void,
+    onEnd?: () => void
 ): SseStreamHandle {
     const controller = new AbortController();
     let parser = createSseParser(onFrame);
@@ -96,6 +97,7 @@ export function openSseStream(
             }
             parser.end();
             console.log('[sseStream] stream ended:', url);
+            onEnd?.();
         } catch (err) {
             if (!controller.signal.aborted) {
                 console.warn('[sseStream] stream error:', err);
