@@ -176,13 +176,14 @@ export class ApiClient {
     post<T>(
         path: string,
         body?: unknown,
-        opts?: { signal?: AbortSignal; quiet?: boolean }
+        opts?: { signal?: AbortSignal; quiet?: boolean; timeoutMs?: number }
     ): Promise<T> {
         return this.request<T>(path, {
             method: 'POST',
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: opts?.signal,
             quiet: opts?.quiet,
+            timeoutMs: opts?.timeoutMs,
         });
     }
 
