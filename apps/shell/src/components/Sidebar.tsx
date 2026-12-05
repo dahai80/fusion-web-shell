@@ -44,6 +44,7 @@ import {
     Activity,
     Bot,
     Boxes,
+    Briefcase,
     CalendarDays,
     Clapperboard,
     ClipboardList,
@@ -192,6 +193,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     const factoryOpsActive = adminPath === pathForAdminPage('factory-ops');
     const opsConsoleActive = adminPath === pathForAdminPage('ops-console');
     const opsReportsActive = adminPath === pathForAdminPage('ops-reports');
+    const businessOpsActive = adminPath === pathForAdminPage('business-ops');
     const filesActive = adminPath === pathForAdminPage('files');
     const messagesActive = adminPath === pathForAdminPage('messages');
     const officeActive = adminPath === pathForAdminPage('office');
@@ -407,6 +409,24 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                     >
                         <CalendarDays size={16} aria-hidden />
                         {t('运营报表', 'Ops Reports')}
+                    </button>
+                ) : null}
+                {/* Business ops report panel (issue #208): daily/weekly/
+                    monthly business reports from the workspace-root
+                    business-ops generator. Admin-role gated. */}
+                {isAdminRole ? (
+                    <button
+                        type="button"
+                        onClick={() => navigateShell(pathForAdminPage('business-ops'))}
+                        aria-current={businessOpsActive ? 'page' : undefined}
+                        className={`mb-3 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm ${
+                            businessOpsActive
+                                ? 'border-brand/40 bg-brand/10 text-brand'
+                                : 'border-border bg-bg-elevated text-text-primary hover:border-brand'
+                        }`}
+                    >
+                        <Briefcase size={16} aria-hidden />
+                        {t('业务运营报表', 'Business Ops')}
                     </button>
                 ) : null}
                 {/* Artifact file center (issue #196 leg 1): engine-of-record

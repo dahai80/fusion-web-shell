@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { parseReport, parseReportMeta, renderReportHtml } from './opsReports';
+import {
+    BUSINESS_REPORT_KINDS,
+    parseReport,
+    parseReportMeta,
+    renderReportHtml,
+} from './opsReports';
 
 describe('parseReportMeta', () => {
     test('maps the engine row', () => {
@@ -17,6 +22,23 @@ describe('parseReportMeta', () => {
             title: '运营日报 — 2026-12-04',
             createdAt: '2026-12-05T03:10:00Z',
         });
+    });
+
+    test('business report kinds are declared and parse identically', () => {
+        expect(BUSINESS_REPORT_KINDS).toEqual([
+            'business-daily',
+            'business-weekly',
+            'business-monthly',
+        ]);
+        const m = parseReportMeta({
+            id: 12,
+            kind: 'business-daily',
+            period: '2026-12-05',
+            title: '业务运营日报 — 2026-12-05',
+            created_at: '2026-12-05T09:00:00+08:00',
+        });
+        expect(m?.kind).toBe('business-daily');
+        expect(m?.title).toBe('业务运营日报 — 2026-12-05');
     });
 
     test('drops junk rows and coerces bad fields', () => {
