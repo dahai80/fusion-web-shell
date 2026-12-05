@@ -44,6 +44,7 @@ import {
     Activity,
     Bot,
     Boxes,
+    CalendarDays,
     Clapperboard,
     ClipboardList,
     Factory,
@@ -155,6 +156,9 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     const manifests = useManifests((s) => s.manifests);
     const unreachableIds = useManifests((s) => s.unreachableIds);
     const canView = useAuth((s) => s.canView);
+    const me = useAuth((s) => s.user);
+    // Issue #206: ops reports are admin-role gated (tenant_admin/owner only).
+    const isAdminRole = Boolean(me && (me.roles.includes('admin') || me.permissions.includes('*')));
     const activeTabId = useTabs((s) => s.activeTabId);
     const tabs = useTabs((s) => s.tabs);
     const openTab = useTabs((s) => s.openTab);
@@ -187,6 +191,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     const marketplaceActive = adminPath === pathForAdminPage('marketplace');
     const factoryOpsActive = adminPath === pathForAdminPage('factory-ops');
     const opsConsoleActive = adminPath === pathForAdminPage('ops-console');
+    const opsReportsActive = adminPath === pathForAdminPage('ops-reports');
     const filesActive = adminPath === pathForAdminPage('files');
     const messagesActive = adminPath === pathForAdminPage('messages');
     const officeActive = adminPath === pathForAdminPage('office');
@@ -384,6 +389,24 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                     >
                         <Inbox size={16} aria-hidden />
                         {t('运营台', 'Ops Console')}
+                    </button>
+                ) : null}
+                {/* Ops report viewer (issue #206): published daily/weekly/
+                    monthly ops reports from the fusion-ops engine, rendered
+                    in-shell — no SSH. Admin-role gated per the issue. */}
+                {isAdminRole ? (
+                    <button
+                        type="button"
+                        onClick={() => navigateShell(pathForAdminPage('ops-reports'))}
+                        aria-current={opsReportsActive ? 'page' : undefined}
+                        className={`mb-3 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm ${
+                            opsReportsActive
+                                ? 'border-brand/40 bg-brand/10 text-brand'
+                                : 'border-border bg-bg-elevated text-text-primary hover:border-brand'
+                        }`}
+                    >
+                        <CalendarDays size={16} aria-hidden />
+                        {t('运营报表', 'Ops Reports')}
                     </button>
                 ) : null}
                 {/* Artifact file center (issue #196 leg 1): engine-of-record

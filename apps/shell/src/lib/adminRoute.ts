@@ -13,6 +13,7 @@ export type AdminPageName =
     | 'marketplace'
     | 'factory-ops'
     | 'ops-console'
+    | 'ops-reports'
     | 'files'
     | 'messages'
     | 'office';
@@ -25,6 +26,7 @@ const PATHS: Record<AdminPageName, string> = {
     marketplace: '/marketplace',
     'factory-ops': '/factory-ops',
     'ops-console': '/ops-console',
+    'ops-reports': '/ops-reports',
     files: '/files',
     messages: '/messages',
     office: '/office',

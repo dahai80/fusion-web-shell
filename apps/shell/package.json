@@ -14,6 +14,7 @@
         "@fusion/web-sdk": "workspace:*",
         "@fusion/web-ui": "workspace:*",
         "lucide-react": "^0.462.0",
+        "marked": "^18.4.0",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
         "zustand": "^4.5.5"
