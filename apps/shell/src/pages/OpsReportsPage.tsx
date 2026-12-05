@@ -241,8 +241,8 @@ export function OpsReportsPage() {
                         />
                     ) : (
                         <article className="ops-report-body max-w-none text-sm text-text-primary">
-                            {/* biome-ignore lint/security/noDangerouslySetInnerHtml: markdown escaped to plain syntax before parse, no raw HTML survives */}
                             <div
+                                /* biome-ignore lint/security/noDangerouslySetInnerHtml: markdown escaped to plain syntax before parse, no raw HTML survives */
                                 dangerouslySetInnerHTML={{
                                     __html: renderReportHtml(detail.bodyMd),
                                 }}
