@@ -81,7 +81,7 @@ export async function fetchOpsReports(kind = ''): Promise<OpsReportMeta[]> {
     // already serves these rows. Narrower page than the engine default
     // is unnecessary at current volume (limit 200).
     if ((BUSINESS_REPORT_KINDS as readonly string[]).includes(kind)) {
-        const all = await fetchOpsReportsPage(`?limit=200`);
+        const all = await fetchOpsReportsPage('?limit=200');
         return all.filter((m) => m.kind === kind);
     }
     const q = (REPORT_KINDS as readonly string[]).includes(kind)
