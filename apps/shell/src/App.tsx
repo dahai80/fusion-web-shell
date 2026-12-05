@@ -36,6 +36,9 @@ const FactoryOpsPage = lazy(() =>
 const OpsConsolePage = lazy(() =>
     import('@/pages/OpsConsole').then((m) => ({ default: m.OpsConsolePage }))
 );
+const OpsReportsPage = lazy(() =>
+    import('@/pages/OpsReportsPage').then((m) => ({ default: m.OpsReportsPage }))
+);
 const FilesPage = lazy(() => import('@/pages/FilesPage').then((m) => ({ default: m.FilesPage })));
 const MessagesPage = lazy(() =>
     import('@/pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
@@ -101,6 +104,13 @@ function adminNodeFor(route: Route): ReactNode {
         return (
             <Suspense fallback={null}>
                 <OpsConsolePage />
+            </Suspense>
+        );
+    }
+    if (route.name === 'ops-reports') {
+        return (
+            <Suspense fallback={null}>
+                <OpsReportsPage />
             </Suspense>
         );
     }
