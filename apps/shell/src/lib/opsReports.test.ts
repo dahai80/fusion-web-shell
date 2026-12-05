@@ -52,9 +52,7 @@ describe('renderReportHtml', () => {
     });
 
     test('escapes raw HTML in the source before parsing (no injection)', () => {
-        const html = renderReportHtml(
-            '# ok\n\n<script>void 0</script>\n\n<div onclick=x>y</div>'
-        );
+        const html = renderReportHtml('# ok\n\n<script>void 0</script>\n\n<div onclick=x>y</div>');
         expect(html).not.toContain('<script>');
         expect(html).not.toContain('<div');
         expect(html).toContain('&lt;script&gt;');
