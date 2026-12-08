@@ -335,3 +335,177 @@ export function effPercent(n: number | null | undefined): string {
     if (n == null) return '—';
     return `${(n * 100).toFixed(1)}%`;
 }
+
+// ---------------------------------------------------------------------------
+// Workspace read surface (fusion-ops#32, v0.0.25): task item discovery,
+// eval report serving, episode manifest serving
+// ---------------------------------------------------------------------------
+
+export interface TaskItemSummary {
+    tenant_id: string;
+    product: string;
+    work_item_id: string;
+    task_type: string;
+    business_ref: string;
+    outcome: string;
+    accepted_at: string | null;
+    first_seen_at: string;
+    model_calls: number;
+    unknown_calls: number;
+    known_tokens: number;
+}
+
+export interface EvalReportMeta {
+    name: string;
+    run_id: string;
+    created_at: string;
+    modified_at: string;
+    size: number;
+}
+
+export interface EpisodeManifestMeta {
+    name: string;
+    source: string;
+    records_total: number | null;
+    records_passed: number | null;
+    modified_at: string;
+    size: number;
+}
+
+export function parseTaskItem(raw: unknown): TaskItemSummary | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as Record<string, unknown>;
+    const id = asStr(r.work_item_id);
+    if (!id) return null;
+    return {
+        tenant_id: asStr(r.tenant_id),
+        product: asStr(r.product),
+        work_item_id: id,
+        task_type: asStr(r.task_type),
+        business_ref: asStr(r.business_ref),
+        outcome: asStr(r.outcome),
+        accepted_at: asStrOrNull(r.accepted_at),
+        first_seen_at: asStr(r.first_seen_at),
+        model_calls: asInt(r.model_calls),
+        unknown_calls: asInt(r.unknown_calls),
+        known_tokens: asInt(r.known_tokens),
+    };
+}
+
+function parseFileMeta(
+    raw: unknown
+): { name: string; created_at: string; modified_at: string; size: number } | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as Record<string, unknown>;
+    const name = asStr(r.name);
+    if (!name) return null;
+    return {
+        name,
+        created_at: asStr(r.created_at),
+        modified_at: asStr(r.modified_at),
+        size: asInt(r.size),
+    };
+}
+
+export function parseEvalReportMeta(raw: unknown): EvalReportMeta | null {
+    const base = parseFileMeta(raw);
+    if (!base) return null;
+    const r = (raw ?? {}) as Record<string, unknown>;
+    return { ...base, run_id: asStr(r.run_id) };
+}
+
+export function parseEpisodeManifestMeta(raw: unknown): EpisodeManifestMeta | null {
+    const base = parseFileMeta(raw);
+    if (!base) return null;
+    const r = (raw ?? {}) as Record<string, unknown>;
+    return {
+        ...base,
+        source: asStr(r.source),
+        records_total: r.records_total == null ? null : asInt(r.records_total),
+        records_passed: r.records_passed == null ? null : asInt(r.records_passed),
+    };
+}
+
+/** Gate decision peek from a served eval_report_v1 body (null when absent). */
+export function peekGateDecision(body: unknown): string | null {
+    if (!body || typeof body !== 'object') return null;
+    const gd = (body as Record<string, unknown>).gate_decision;
+    if (!gd || typeof gd !== 'object') return null;
+    return asStrOrNull((gd as Record<string, unknown>).decision);
+}
+
+interface FileListPayload {
+    files?: unknown;
+    count?: unknown;
+}
+
+async function fetchFileList(path: string): Promise<unknown[] | null> {
+    // 503 = serving directory unconfigured upstream; 404 = upstream fusion-ops
+    // predates the #32 surface. Both are honest degraded states -> null;
+    // anything else propagates.
+    try {
+        const payload = await sharedClient().get<FileListPayload>(path, { quiet: true });
+        return Array.isArray(payload?.files) ? payload.files : [];
+    } catch (err) {
+        const status = (err as { status?: number }).status;
+        if (status === 503 || status === 404) return null;
+        throw err;
+    }
+}
+
+/** Tenant-pinned work-item discovery list (newest first). */
+export async function fetchTaskItems(
+    tenant: string,
+    limit = 50,
+    product = ''
+): Promise<TaskItemSummary[]> {
+    if (!tenant || tenant === '*') return [];
+    const q = `?tenant=${encodeURIComponent(tenant)}&limit=${limit}${product ? `&product=${encodeURIComponent(product)}` : ''}`;
+    const payload = await sharedClient().get<{ items?: unknown }>(`${OPS_PREFIX}/task-items${q}`, {
+        quiet: true,
+    });
+    const rows = Array.isArray(payload?.items) ? payload.items : [];
+    return rows.map(parseTaskItem).filter((r): r is TaskItemSummary => r !== null);
+}
+
+/** Eval report list from the configured serving dir; null = unconfigured. */
+export async function fetchEvalReports(limit = 50): Promise<EvalReportMeta[] | null> {
+    const rows = await fetchFileList(`${OPS_PREFIX}/eval-reports?limit=${limit}`);
+    if (rows === null) return null;
+    return rows.map(parseEvalReportMeta).filter((r): r is EvalReportMeta => r !== null);
+}
+
+/** Full eval_report_v1 body; 404 -> null. */
+export async function fetchEvalReport(name: string): Promise<unknown | null> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(name)) return null;
+    try {
+        return await sharedClient().get<unknown>(
+            `${OPS_PREFIX}/eval-reports/${encodeURIComponent(name)}`,
+            { quiet: true }
+        );
+    } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+    }
+}
+
+/** Episode manifest list; null = unconfigured. */
+export async function fetchEpisodeManifests(limit = 50): Promise<EpisodeManifestMeta[] | null> {
+    const rows = await fetchFileList(`${OPS_PREFIX}/episode-manifests?limit=${limit}`);
+    if (rows === null) return null;
+    return rows.map(parseEpisodeManifestMeta).filter((r): r is EpisodeManifestMeta => r !== null);
+}
+
+/** Full episode manifest body; 404 -> null. */
+export async function fetchEpisodeManifest(name: string): Promise<unknown | null> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(name)) return null;
+    try {
+        return await sharedClient().get<unknown>(
+            `${OPS_PREFIX}/episode-manifests/${encodeURIComponent(name)}`,
+            { quiet: true }
+        );
+    } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+    }
+}
