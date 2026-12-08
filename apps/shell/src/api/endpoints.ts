@@ -9,6 +9,8 @@ export interface SessionUser {
     roles: string[];
     permissions: string[];
     must_change_password: boolean;
+    /** Tenant claim from the session (gateway /shell/me); optional on older gateways. */
+    tenant_id?: string;
 }
 
 export interface AdminUserRow {
