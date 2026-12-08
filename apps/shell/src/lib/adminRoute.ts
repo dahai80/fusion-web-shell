@@ -15,6 +15,7 @@ export type AdminPageName =
     | 'ops-console'
     | 'ops-reports'
     | 'business-ops'
+    | 'efficiency'
     | 'files'
     | 'messages'
     | 'office';
@@ -29,6 +30,7 @@ const PATHS: Record<AdminPageName, string> = {
     'ops-console': '/ops-console',
     'ops-reports': '/ops-reports',
     'business-ops': '/business-ops',
+    efficiency: '/efficiency',
     files: '/files',
     messages: '/messages',
     office: '/office',

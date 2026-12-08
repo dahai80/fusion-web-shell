@@ -50,6 +50,7 @@ import {
     ClipboardList,
     Factory,
     FileText,
+    Gauge,
     GraduationCap,
     HardDrive,
     Inbox,
@@ -194,6 +195,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     const opsConsoleActive = adminPath === pathForAdminPage('ops-console');
     const opsReportsActive = adminPath === pathForAdminPage('ops-reports');
     const businessOpsActive = adminPath === pathForAdminPage('business-ops');
+    const efficiencyActive = adminPath === pathForAdminPage('efficiency');
     const filesActive = adminPath === pathForAdminPage('files');
     const messagesActive = adminPath === pathForAdminPage('messages');
     const officeActive = adminPath === pathForAdminPage('office');
@@ -427,6 +429,24 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                     >
                         <Briefcase size={16} aria-hidden />
                         {t('业务运营报表', 'Business Ops')}
+                    </button>
+                ) : null}
+                {/* Efficiency workspace (issue #210): read-only RFC-012
+                    stage-4 screens over the ops task projection. Admin-role
+                    gated; no publish/train side effects. */}
+                {isAdminRole ? (
+                    <button
+                        type="button"
+                        onClick={() => navigateShell(pathForAdminPage('efficiency'))}
+                        aria-current={efficiencyActive ? 'page' : undefined}
+                        className={`mb-3 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm ${
+                            efficiencyActive
+                                ? 'border-brand/40 bg-brand/10 text-brand'
+                                : 'border-border bg-bg-elevated text-text-primary hover:border-brand'
+                        }`}
+                    >
+                        <Gauge size={16} aria-hidden />
+                        {t('效率工作台', 'Efficiency')}
                     </button>
                 ) : null}
                 {/* Artifact file center (issue #196 leg 1): engine-of-record
