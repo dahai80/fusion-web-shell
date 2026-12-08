@@ -10,8 +10,12 @@ import {
     efficiencyBudget,
     efficiencyRoute,
     parseCohortCompare,
+    parseEpisodeManifestMeta,
+    parseEvalReportMeta,
+    parseTaskItem,
     parseTaskUsage,
     parseWeekly,
+    peekGateDecision,
 } from './efficiency';
 
 describe('parseTaskUsage', () => {
@@ -206,5 +210,56 @@ describe('formatters', () => {
         expect(effNumber(12.34)).toBe('12.3');
         expect(effPercent(0.7521)).toBe('75.2%');
         expect(effPercent(0)).toBe('0.0%');
+    });
+});
+
+describe('issue #32 surfaces', () => {
+    it('parses a task item summary row', () => {
+        const row = parseTaskItem({
+            tenant_id: 'default',
+            product: 'fusion-code',
+            work_item_id: 'feat-02',
+            task_type: 'coding',
+            business_ref: '',
+            outcome: 'accepted',
+            accepted_at: '2026-12-07T00:00:00Z',
+            first_seen_at: '2026-12-06T00:00:00Z',
+            model_calls: 9,
+            unknown_calls: 1,
+            known_tokens: 42000,
+        });
+        expect(row).not.toBeNull();
+        expect(row?.work_item_id).toBe('feat-02');
+        expect(row?.accepted_at).toBe('2026-12-07T00:00:00Z');
+    });
+    it('rejects item rows without work_item_id', () => {
+        expect(parseTaskItem({ product: 'x' })).toBeNull();
+        expect(parseTaskItem(null)).toBeNull();
+    });
+    it('parses eval report metadata', () => {
+        const m = parseEvalReportMeta({
+            name: 'report-20261206.json',
+            run_id: 'nightly-20261206',
+            created_at: '2026-12-06T03:30:14Z',
+            size: 13030,
+        });
+        expect(m?.name).toBe('report-20261206.json');
+        expect(m?.run_id).toBe('nightly-20261206');
+        expect(parseEvalReportMeta({ name: '' })).toBeNull();
+    });
+    it('parses episode manifest metadata', () => {
+        const m = parseEpisodeManifestMeta({
+            name: 'sft-dryrun.jsonl.from_eval.json',
+            source: 'fusion-eval',
+            records_total: 19,
+            records_passed: 19,
+        });
+        expect(m?.records_passed).toBe(19);
+        expect(parseEpisodeManifestMeta({ nope: 1 })).toBeNull();
+    });
+    it('peeks gate decision from a served eval report body', () => {
+        expect(peekGateDecision({ gate_decision: { decision: 'PROMOTE' } })).toBe('PROMOTE');
+        expect(peekGateDecision({})).toBeNull();
+        expect(peekGateDecision(null)).toBeNull();
     });
 });

@@ -2,15 +2,24 @@ import {
     type BudgetState,
     type CohortCompare,
     EFFICIENCY_PROFILES,
+    type EpisodeManifestMeta,
+    type EvalReportMeta,
     type RouteDecision,
+    type TaskItemSummary,
     type TaskUsage,
     type WeeklyReport,
     effNumber,
     efficiencyBudget,
     efficiencyRoute,
     fetchCohortCompare,
+    fetchEpisodeManifest,
+    fetchEpisodeManifests,
+    fetchEvalReport,
+    fetchEvalReports,
+    fetchTaskItems,
     fetchTaskUsage,
     fetchTaskWeekly,
+    peekGateDecision,
 } from '@/lib/efficiency';
 import { useAuth } from '@/stores/auth';
 import { t, useLang } from '@/stores/lang';
@@ -330,29 +339,82 @@ function ExplorerScreen({ tenant }: { tenant: string }) {
     const [item, setItem] = useState('');
     const [usage, setUsage] = useState<TaskUsage | null>(null);
     const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'error'>('idle');
+    const [items, setItems] = useState<TaskItemSummary[] | null>(null);
 
-    const load = useCallback(() => {
-        const id = item.trim();
-        if (!id) return;
-        setState('loading');
-        fetchTaskUsage(tenant, id)
-            .then((u) => {
-                setUsage(u);
-                setState(u ? 'ready' : 'missing');
+    // Work-item discovery list (fusion-ops#32 v0.0.25). Only rendered when
+    // it returns rows; an empty tenant keeps the manual-lookup-only flow.
+    useEffect(() => {
+        let alive = true;
+        fetchTaskItems(tenant)
+            .then((rows) => {
+                if (alive) setItems(rows);
             })
             .catch((err) => {
-                console.warn('[efficiency] task usage load failed', err);
-                setState('error');
+                console.warn('[efficiency] task items load failed', err);
+                if (alive) setItems(null);
             });
-    }, [item, tenant]);
+        return () => {
+            alive = false;
+        };
+    }, [tenant]);
+
+    const loadId = useCallback(
+        (id: string) => {
+            if (!id) return;
+            setItem(id);
+            setState('loading');
+            fetchTaskUsage(tenant, id)
+                .then((u) => {
+                    setUsage(u);
+                    setState(u ? 'ready' : 'missing');
+                })
+                .catch((err) => {
+                    console.warn('[efficiency] task usage load failed', err);
+                    setState('error');
+                });
+        },
+        [tenant]
+    );
+
+    const load = useCallback(() => loadId(item.trim()), [item, loadId]);
 
     return (
         <>
+            {items !== null && items.length > 0 && (
+                <EffCard title={t('最近任务', 'Recent tasks')}>
+                    <EffGrid
+                        head={[
+                            t('任务', 'Task'),
+                            t('产品', 'Product'),
+                            t('结果', 'Outcome'),
+                            t('模型调用', 'Model calls'),
+                            t('未知用量', 'Unknown usage'),
+                            t('已确认 tokens', 'Confirmed tokens'),
+                            '',
+                        ]}
+                        rows={items.slice(0, 20).map((r) => [
+                            r.work_item_id,
+                            r.product,
+                            r.outcome || '—',
+                            r.model_calls,
+                            r.unknown_calls,
+                            effNumber(r.known_tokens),
+                            <EffButton
+                                key={r.work_item_id}
+                                active={item === r.work_item_id}
+                                onClick={() => loadId(r.work_item_id)}
+                            >
+                                {t('查看', 'Inspect')}
+                            </EffButton>,
+                        ])}
+                    />
+                </EffCard>
+            )}
             <EffCard title={t('按任务查账单', 'Per-task bill')}>
                 <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-300">
                     {t(
-                        '输入任务 ID（work_item）读取其结算账单。任务清单接口尚未上线（fusion-ops#32）；来自概览重做列表或路由收据的 ID 可直接使用。',
-                        'Enter a task ID (work_item) to read its settled bill. The task item list endpoint is not live yet (fusion-ops#32); IDs from the overview rework list or routing receipts work directly.'
+                        '输入任务 ID（work_item）读取其结算账单；也可从上方最近任务列表点选。',
+                        'Enter a task ID (work_item) to read its settled bill, or pick one from the recent tasks above.'
                     )}
                 </p>
                 <div className="flex flex-wrap items-end gap-3">
@@ -837,44 +899,233 @@ function EvaluationScreen({ tenant }: { tenant: string }) {
                     </>
                 )}
             </EffCard>
+            <EvalReportsCard />
         </>
     );
 }
 
-function SamplesScreen() {
+function EvalReportsCard() {
+    const [reports, setReports] = useState<EvalReportMeta[] | null>(null);
+    const [selected, setSelected] = useState<string | null>(null);
+    const [body, setBody] = useState<unknown | null>(null);
+    const [loadErr, setLoadErr] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        fetchEvalReports()
+            .then((rows) => {
+                if (alive) setReports(rows);
+            })
+            .catch((err) => {
+                console.warn('[efficiency] eval reports load failed', err);
+                if (alive) setLoadErr(true);
+            });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!selected) {
+            setBody(null);
+            return;
+        }
+        let alive = true;
+        fetchEvalReport(selected)
+            .then((b) => {
+                if (alive) setBody(b);
+            })
+            .catch((err) => {
+                console.warn('[efficiency] eval report load failed', err);
+                if (alive) setBody(null);
+            });
+        return () => {
+            alive = false;
+        };
+    }, [selected]);
+
+    const gate = peekGateDecision(body);
     return (
-        <EffCard title={t('样本审查队列', 'Episode review queue')}>
-            <EffNote>
-                {t(
-                    'episode manifest HTTP 面尚未上线（fusion-ops#32）。manifest 由 fusion-eval / fusion-trainer（阶段 3b）产出后，此处提供资格复核；无后端数据前不显示任何占位样本。',
-                    'The episode manifest HTTP surface is not live yet (fusion-ops#32). Once manifests are produced by fusion-eval / fusion-trainer (stage 3b), eligibility review appears here; no placeholder samples are shown without backend data.'
-                )}
-            </EffNote>
-            <EffGrid
-                head={[t('门禁', 'Gate'), t('计划', 'Plan')]}
-                rows={[
-                    [
-                        t('数量', 'Volume'),
-                        t('保持 · 1/200 SFT，1/100 DPO', 'Hold · 1/200 SFT, 1/100 DPO'),
-                    ],
-                    [t('配比', 'Mix'), t('75% 挖掘 / 25% 锚点', '75% mined / 25% anchors')],
-                    [
-                        t('检查', 'Checks'),
-                        t(
-                            '去重 · 配对长度 ≤ 3× · 校验 tokenizer 长度',
-                            'Deduplicate · pair length ≤ 3× · validate tokenizer length'
-                        ),
-                    ],
-                    [
-                        t('导出', 'Export'),
-                        t(
-                            '全部质量与数量门禁通过前保持封锁',
-                            'Blocked until all quality and volume gates pass'
-                        ),
-                    ],
-                ]}
-            />
+        <EffCard title={t('评测报告', 'Eval reports')}>
+            {loadErr ? (
+                <EffNote>{t('报告列表读取失败。', 'Failed to load the report list.')}</EffNote>
+            ) : reports === null ? (
+                <EffNote>
+                    {t(
+                        '报告读取面不可用：上游未配置报告目录（FUSION_OPS_EVAL_REPORTS_DIR），或 fusion-ops 版本早于 v0.0.25。配置或升级后此处列出 eval_report_v1 报告。',
+                        'The report read surface is unavailable: the serving directory is not configured upstream (FUSION_OPS_EVAL_REPORTS_DIR), or fusion-ops predates v0.0.25. Reports appear here once configured or upgraded.'
+                    )}
+                </EffNote>
+            ) : reports.length === 0 ? (
+                <EffNote>
+                    {t(
+                        '报告目录为空：等待 fusion-eval 产出报告。',
+                        'The report directory is empty: waiting for fusion-eval to produce reports.'
+                    )}
+                </EffNote>
+            ) : (
+                <>
+                    <EffGrid
+                        head={[t('报告', 'Report'), 'Run', t('生成时间', 'Created'), '']}
+                        rows={reports.map((m) => [
+                            m.name,
+                            m.run_id || '—',
+                            m.created_at ? new Date(m.created_at).toLocaleString() : '—',
+                            <EffButton
+                                key={m.name}
+                                active={selected === m.name}
+                                onClick={() => setSelected(selected === m.name ? null : m.name)}
+                            >
+                                {selected === m.name ? t('收起', 'Collapse') : t('查看', 'View')}
+                            </EffButton>,
+                        ])}
+                    />
+                    {selected &&
+                        (body === null ? (
+                            <p className="text-xs text-zinc-500">{t('加载中…', 'Loading…')}</p>
+                        ) : (
+                            <>
+                                {gate && (
+                                    <EffNote>
+                                        {t('门禁结论', 'Gate decision')}: {gate}
+                                    </EffNote>
+                                )}
+                                <pre className="max-h-80 overflow-auto rounded-xl bg-zinc-950 p-4 text-xs text-zinc-100">
+                                    {JSON.stringify(body, null, 4)}
+                                </pre>
+                            </>
+                        ))}
+                </>
+            )}
         </EffCard>
+    );
+}
+
+function SamplesScreen() {
+    const [manifests, setManifests] = useState<EpisodeManifestMeta[] | null>(null);
+    const [selected, setSelected] = useState<string | null>(null);
+    const [body, setBody] = useState<unknown | null>(null);
+    const [loadErr, setLoadErr] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        fetchEpisodeManifests()
+            .then((rows) => {
+                if (alive) setManifests(rows);
+            })
+            .catch((err) => {
+                console.warn('[efficiency] episode manifests load failed', err);
+                if (alive) setLoadErr(true);
+            });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!selected) {
+            setBody(null);
+            return;
+        }
+        let alive = true;
+        fetchEpisodeManifest(selected)
+            .then((b) => {
+                if (alive) setBody(b);
+            })
+            .catch((err) => {
+                console.warn('[efficiency] episode manifest load failed', err);
+                if (alive) setBody(null);
+            });
+        return () => {
+            alive = false;
+        };
+    }, [selected]);
+
+    return (
+        <>
+            <EffCard title={t('样本审查队列', 'Episode review queue')}>
+                {loadErr ? (
+                    <EffNote>
+                        {t('manifest 列表读取失败。', 'Failed to load the manifest list.')}
+                    </EffNote>
+                ) : manifests === null ? (
+                    <EffNote>
+                        {t(
+                            'manifest 目录未在上游配置（fusion-ops#32 的 FUSION_OPS_EPISODE_MANIFESTS_DIR）。配置后此处列出阶段 3b 产出的 manifest。',
+                            'The manifest directory is not configured upstream (FUSION_OPS_EPISODE_MANIFESTS_DIR from fusion-ops#32). Manifests appear here once configured.'
+                        )}
+                    </EffNote>
+                ) : manifests.length === 0 ? (
+                    <EffNote>
+                        {t(
+                            'manifest 目录为空：等待 fusion-eval / fusion-trainer（阶段 3b）产出。',
+                            'The manifest directory is empty: waiting for fusion-eval / fusion-trainer output (stage 3b).'
+                        )}
+                    </EffNote>
+                ) : (
+                    <>
+                        <EffGrid
+                            head={[
+                                t('Manifest', 'Manifest'),
+                                t('来源', 'Source'),
+                                t('记录', 'Records'),
+                                t('通过', 'Passed'),
+                                '',
+                            ]}
+                            rows={manifests.map((m) => [
+                                m.name,
+                                m.source || '—',
+                                m.records_total == null ? '—' : m.records_total,
+                                m.records_passed == null ? '—' : m.records_passed,
+                                <EffButton
+                                    key={m.name}
+                                    active={selected === m.name}
+                                    onClick={() => setSelected(selected === m.name ? null : m.name)}
+                                >
+                                    {selected === m.name
+                                        ? t('收起', 'Collapse')
+                                        : t('查看', 'View')}
+                                </EffButton>,
+                            ])}
+                        />
+                        {selected &&
+                            (body === null ? (
+                                <p className="text-xs text-zinc-500">{t('加载中…', 'Loading…')}</p>
+                            ) : (
+                                <pre className="max-h-80 overflow-auto rounded-xl bg-zinc-950 p-4 text-xs text-zinc-100">
+                                    {JSON.stringify(body, null, 4)}
+                                </pre>
+                            ))}
+                    </>
+                )}
+            </EffCard>
+            <EffCard title={t('批次门禁', 'Batch gates')}>
+                <EffGrid
+                    head={[t('门禁', 'Gate'), t('计划', 'Plan')]}
+                    rows={[
+                        [
+                            t('数量', 'Volume'),
+                            t('保持 · 1/200 SFT，1/100 DPO', 'Hold · 1/200 SFT, 1/100 DPO'),
+                        ],
+                        [t('配比', 'Mix'), t('75% 挖掘 / 25% 锚点', '75% mined / 25% anchors')],
+                        [
+                            t('检查', 'Checks'),
+                            t(
+                                '去重 · 配对长度 ≤ 3× · 校验 tokenizer 长度',
+                                'Deduplicate · pair length ≤ 3× · validate tokenizer length'
+                            ),
+                        ],
+                        [
+                            t('导出', 'Export'),
+                            t(
+                                '全部质量与数量门禁通过前保持封锁',
+                                'Blocked until all quality and volume gates pass'
+                            ),
+                        ],
+                    ]}
+                />
+            </EffCard>
+        </>
     );
 }
 
