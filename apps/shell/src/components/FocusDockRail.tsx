@@ -349,7 +349,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
     return (
         <aside
             data-dock-rail
-            className="fixed left-0 top-0 z-dropdown flex h-screen w-16 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay"
+            className="fixed left-0 top-0 z-dropdown hidden h-screen w-16 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay md:flex"
             onMouseMove={onPointerMove}
             onMouseLeave={() => {
                 onPointerLeave();
@@ -474,6 +474,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                 <NotificationBell />
                 <button
                     type="button"
+                    data-dock-theme
                     onClick={toggleTheme}
                     aria-label={
                         mode === 'dark'
