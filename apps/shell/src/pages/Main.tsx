@@ -1,7 +1,7 @@
 import { BottomNav } from '@/components/BottomNav';
 import { CommandPalette } from '@/components/CommandPalette';
+import { FocusDockRail } from '@/components/FocusDockRail';
 import { MobileDrawer } from '@/components/MobileDrawer';
-import { Sidebar } from '@/components/Sidebar';
 import { TabManager } from '@/components/TabManager';
 import { TabStrip } from '@/components/TabStrip';
 import { pushToast } from '@/components/ToastHost';
@@ -137,7 +137,7 @@ export function MainPage({ onLogout, adminPage = null, adminNode }: Props) {
 
     return (
         <div className="flex h-screen overflow-hidden bg-bg text-text-primary">
-            <Sidebar onOpen={handleOpen} onLogout={onLogout} />
+            <FocusDockRail onOpen={handleOpen} onLogout={onLogout} />
             <div className="flex min-w-0 flex-1 flex-col">
                 {/* Glass topbar (D3): absorbs the admin/ops entries the
                     sidebar used to carry; sits above the tab strip. */}

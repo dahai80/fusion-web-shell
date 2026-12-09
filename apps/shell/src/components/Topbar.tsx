@@ -1,12 +1,15 @@
-import { type AdminPageName, navigateShell, pathForAdminPage } from '@/lib/adminRoute';
+import { type AdminPageName, ROUTE_EVENT, navigateShell, pathForAdminPage } from '@/lib/adminRoute';
+import { factoryIntakeUrl } from '@/lib/factoryEntry';
 import { useAuth } from '@/stores/auth';
 import { t, useLang } from '@/stores/lang';
+import { useManifests } from '@/stores/manifests';
 import { usePalette } from '@/stores/palette';
 import { useTabs } from '@/stores/tabs';
 import { useTasks } from '@/stores/tasks';
 import {
     ChevronDown,
     CircleUser,
+    Factory,
     FileSearch,
     LayoutGrid,
     LogOut,
@@ -14,10 +17,11 @@ import {
     Settings,
     Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** Admin/ops entries absorbed into the apps dropdown (D3): everything on
- *  pathForAdminPage except the three user-menu pages below. */
+ *  pathForAdminPage except the three user-menu pages below. RBAC gates
+ *  mirror the sidebar rows they replace (Task 8 migration table). */
 const APP_PAGES: AdminPageName[] = [
     'agents',
     'marketplace',
@@ -30,6 +34,21 @@ const APP_PAGES: AdminPageName[] = [
     'messages',
     'office',
 ];
+
+/** RBAC gate per apps entry; null = always visible. */
+const APP_GATES: Partial<
+    Record<AdminPageName, (ctx: { canView(id: string): boolean; admin: boolean }) => boolean>
+> = {
+    agents: ({ canView }) => canView('fusion-cowork') || canView('fusion-agent-studio'),
+    office: ({ canView }) => canView('fusion-cowork'),
+    'factory-ops': ({ canView }) => canView('fusion-site'),
+    'ops-console': ({ canView }) => canView('fusion-cowork'),
+    'ops-reports': ({ admin }) => admin,
+    'business-ops': ({ admin }) => admin,
+    efficiency: ({ admin }) => admin,
+    files: ({ canView }) => canView('fusion-artifacts'),
+    messages: ({ canView }) => canView('fusion-site'),
+};
 
 const APP_LABELS: Record<string, { zh: string; en: string }> = {
     agents: { zh: '智能体', en: 'Agents' },
@@ -63,6 +82,43 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
     const openPalette = usePalette((s) => s.open);
     const [appsOpen, setAppsOpen] = useState(false);
     const [userOpen, setUserOpen] = useState(false);
+    const canView = useAuth((s) => s.canView);
+    const manifests = useManifests((s) => s.manifests);
+    // Admin-route active highlight (Task 8 migration): follows pushState via
+    // the shell route event + popstate.
+    const [adminPath, setAdminPath] = useState(() => window.location.pathname);
+    useEffect(() => {
+        const sync = () => setAdminPath(window.location.pathname);
+        window.addEventListener(ROUTE_EVENT, sync);
+        window.addEventListener('popstate', sync);
+        return () => {
+            window.removeEventListener(ROUTE_EVENT, sync);
+            window.removeEventListener('popstate', sync);
+        };
+    }, []);
+    const adminRole = Boolean(
+        user && (user.roles.includes('admin') || user.permissions.includes('*'))
+    );
+    const visibleApps = APP_PAGES.filter((page) => {
+        const gate = APP_GATES[page];
+        return !gate || gate({ canView, admin: adminRole });
+    });
+    // Software factory intake (issues #161/#167, migrated from Sidebar): open
+    // the fusion-site module tab when its manifest exists, else external link.
+    const openFactoryIntake = (): void => {
+        setAppsOpen(false);
+        const site = manifests.find((m) => m.id === 'fusion-site');
+        if (site) {
+            console.log('[topbar] open factory intake (module tab)');
+            useTabs
+                .getState()
+                .openTab(site, { route: '/factory/new', pageTitle: 'Factory Intake' });
+            return;
+        }
+        const url = factoryIntakeUrl();
+        console.log('[topbar] open factory intake (external)', url);
+        window.open(url, '_blank', 'noopener');
+    };
     const startNewChat = (): void => {
         useTabs.getState().goHome();
         navigateShell('/');
@@ -127,17 +183,34 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
                 </button>
                 {appsOpen ? (
                     <div className="fs-elev-2 absolute right-0 top-9 z-dropdown w-44 rounded-xl border border-border bg-bg-elevated p-1">
-                        {APP_PAGES.map((page) => (
+                        {visibleApps.map((page) => (
                             <button
                                 key={page}
                                 type="button"
                                 data-topbar-app={page}
+                                aria-current={
+                                    adminPath === pathForAdminPage(page) ? 'page' : undefined
+                                }
                                 onClick={() => go(page)}
-                                className="flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] text-text-secondary hover:bg-bg-muted hover:text-text-primary"
+                                className={`flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] hover:bg-bg-muted ${
+                                    adminPath === pathForAdminPage(page)
+                                        ? 'bg-brand/10 text-brand'
+                                        : 'text-text-secondary hover:text-text-primary'
+                                }`}
                             >
                                 {label(APP_LABELS[page])}
                             </button>
                         ))}
+                        <div className="my-1 border-t border-border" />
+                        <button
+                            type="button"
+                            data-topbar-app="factory-intake"
+                            onClick={openFactoryIntake}
+                            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-text-secondary hover:bg-bg-muted hover:text-text-primary"
+                        >
+                            <Factory size={13} aria-hidden />
+                            {t('软件工厂', 'Software Factory')}
+                        </button>
                     </div>
                 ) : null}
             </div>

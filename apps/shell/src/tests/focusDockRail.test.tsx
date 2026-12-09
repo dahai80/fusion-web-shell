@@ -198,7 +198,17 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
             const id = el.getAttribute('data-dock-icon') ?? '';
             const y = yById[id] ?? 0;
             el.getBoundingClientRect = () =>
-                ({ left: 8, top: y, right: 48, bottom: y + 40, width: 40, height: 40, x: 8, y, toJSON: () => ({}) }) as DOMRect;
+                ({
+                    left: 8,
+                    top: y,
+                    right: 48,
+                    bottom: y + 40,
+                    width: 40,
+                    height: 40,
+                    x: 8,
+                    y,
+                    toJSON: () => ({}),
+                }) as DOMRect;
         });
     }
 
@@ -210,7 +220,8 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
         let id = '';
         for (let i = 0; i < 30; i++) {
             await new Promise((r) => setTimeout(r, 10));
-            const next = document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId ?? '';
+            const next =
+                document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId ?? '';
             if (next === id && i > 2) break;
             id = next;
         }
@@ -250,12 +261,22 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
         }
         const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
         expect(sibling?.style.filter ?? '').not.toContain('blur');
-        expect(document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId).toBe('fusion-healthy');
+        expect(document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId).toBe(
+            'fusion-healthy'
+        );
     });
 
     it('reduced motion drops blur/scale but keeps the bracket', async () => {
-        window.matchMedia = ((q: string) =>
-            ({ matches: q.includes('prefers-reduced-motion'), media: q, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+        window.matchMedia = ((q: string) => ({
+            matches: q.includes('prefers-reduced-motion'),
+            media: q,
+            onchange: null,
+            addListener: () => {},
+            removeListener: () => {},
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            dispatchEvent: () => false,
+        })) as unknown as typeof window.matchMedia;
         setup();
         await renderLive(<FocusDockRail onLogout={() => {}} />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });

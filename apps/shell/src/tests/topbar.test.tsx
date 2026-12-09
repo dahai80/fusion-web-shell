@@ -3,15 +3,30 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { createRoot } from 'react-dom/client';
 import { Topbar } from '../components/Topbar';
 import { useAuth } from '../stores/auth';
+import { useManifests } from '../stores/manifests';
 import { usePalette } from '../stores/palette';
+import { useTabs } from '../stores/tabs';
 import { useTasks } from '../stores/tasks';
+import type { ModuleManifest } from '../types/manifest';
 
 afterEach(() => {
     document.body.innerHTML = '';
     useAuth.setState({ user: null, token: null, status: 'unknown' });
     useTasks.setState({ items: [] });
     usePalette.setState({ openState: false, query: '', activeIndex: 0 });
+    useManifests.setState({ manifests: [], loaded: false, unreachableIds: new Set() });
+    useTabs.setState({ tabs: [], activeTabId: null });
+    window.history.replaceState({}, '', '/');
 });
+
+const siteManifest: ModuleManifest = {
+    id: 'fusion-site',
+    title: '软件工厂',
+    path: '/shell/fusion-site/',
+    entry: '/shell/fusion-site/',
+    devices: ['desktop'],
+    category: 'core',
+};
 
 async function renderLive(el: React.ReactElement): Promise<HTMLElement> {
     const host = document.createElement('div');
@@ -47,7 +62,8 @@ describe('Topbar (Task 7, D3/D8)', () => {
             ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await new Promise((r) => setTimeout(r, 20));
         const entries = [...document.querySelectorAll<HTMLButtonElement>('[data-topbar-app]')];
-        expect(entries.length).toBe(10);
+        // 10 admin/ops pages + the factory intake entry
+        expect(entries.length).toBe(11);
         const files = entries.find((b) => b.dataset.topbarApp === 'files');
         expect(files).toBeTruthy();
         files?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -123,6 +139,93 @@ describe('Topbar (Task 7, D3/D8)', () => {
             ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await new Promise((r) => setTimeout(r, 20));
         expect(loggedOut).toEqual([true]);
+    });
+
+    it('apps entries are RBAC-gated and the active entry is marked', async () => {
+        useAuth.setState({
+            user: {
+                user_id: 'u2',
+                display_name: '普通用户',
+                roles: ['user'],
+                permissions: ['fusion-cowork', 'fusion-site'],
+                must_change_password: false,
+            },
+            token: 't',
+            status: 'authed',
+        });
+        useManifests.setState({
+            manifests: [siteManifest],
+            loaded: true,
+            unreachableIds: new Set(),
+        });
+        await renderLive(<Topbar onLogout={() => {}} />);
+        document
+            .querySelector<HTMLButtonElement>('[data-topbar-apps-toggle]')
+            ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 20));
+        const ids = [...document.querySelectorAll<HTMLButtonElement>('[data-topbar-app]')].map(
+            (b) => b.dataset.topbarApp
+        );
+        // cowork-granted: agents/office/ops-console visible; site-granted:
+        // factory-ops/messages + the factory intake; admin-role surfaces and
+        // artifacts-gated files stay hidden.
+        expect(ids).toContain('agents');
+        expect(ids).toContain('office');
+        expect(ids).toContain('ops-console');
+        expect(ids).toContain('factory-ops');
+        expect(ids).toContain('messages');
+        expect(ids).toContain('factory-intake');
+        expect(ids).not.toContain('ops-reports');
+        expect(ids).not.toContain('business-ops');
+        expect(ids).not.toContain('efficiency');
+        expect(ids).not.toContain('files');
+        // active highlight follows the current admin path
+        window.history.replaceState({}, '', '/office');
+        window.dispatchEvent(new Event('fusion:route'));
+        // React flush after the route event is jittery in happy-dom: poll.
+        let current: string | null = null;
+        for (let i = 0; i < 50 && !current; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+            current =
+                document
+                    .querySelector<HTMLButtonElement>('[data-topbar-app="office"]')
+                    ?.getAttribute('aria-current') ?? null;
+        }
+        expect(current).toBe('page');
+    });
+
+    it('factory intake opens the fusion-site module tab at /factory/new', async () => {
+        useAuth.setState({
+            user: {
+                user_id: 'u1',
+                display_name: '验收员',
+                roles: ['admin'],
+                permissions: ['*'],
+                must_change_password: false,
+            },
+            token: 't',
+            status: 'authed',
+        });
+        useManifests.setState({
+            manifests: [siteManifest],
+            loaded: true,
+            unreachableIds: new Set(),
+        });
+        await renderLive(<Topbar onLogout={() => {}} />);
+        document
+            .querySelector<HTMLButtonElement>('[data-topbar-apps-toggle]')
+            ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 20));
+        const intake = document.querySelector<HTMLButtonElement>(
+            '[data-topbar-app="factory-intake"]'
+        );
+        expect(intake).toBeTruthy();
+        intake?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 20));
+        const tabs = useTabs.getState().tabs;
+        expect(tabs.length).toBe(1);
+        expect(tabs[0]?.manifestId).toBe('fusion-site');
+        expect(tabs[0]?.route).toBe('/factory/new');
     });
 
     it('新对话 button navigates home', async () => {
