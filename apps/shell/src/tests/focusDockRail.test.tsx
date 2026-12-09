@@ -104,7 +104,7 @@ function setup(): void {
 describe('FocusDockRail static zones (macOS dock pass)', () => {
     it('renders rail root, four sections in order with separators', async () => {
         setup();
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
+        const html = await render(<FocusDockRail />);
         expect(html).toContain('data-dock-rail');
         const core = html.indexOf('data-dock-sep="core"');
         const gov = html.indexOf('data-dock-sep="governance"');
@@ -118,7 +118,7 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
 
     it('renders one dock icon button per module with bilingual aria-label', async () => {
         setup();
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
+        const html = await render(<FocusDockRail />);
         expect(html).toContain('data-dock-icon="fusion-healthy"');
         expect(html).toContain('data-dock-icon="fusion-sick"');
         expect(html).toContain('aria-label="健康模块"');
@@ -139,7 +139,7 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
             ],
             readIds: new Set<string>(),
         });
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
+        const html = await render(<FocusDockRail />);
         // sick module renders with offline dot class chain present somewhere on its icon
         expect(html).toContain('data-dock-icon="fusion-sick"');
         // unread bubble count on healthy module
@@ -148,22 +148,24 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
 
     it('catalog not_installed entries render as dimmed icons with data-dock-catalog', async () => {
         setup();
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
+        const html = await render(<FocusDockRail />);
         expect(html).toContain('data-dock-catalog');
         expect(html).toContain('data-dock-icon="catalog:fusion-ghost"');
     });
 
-    it('bottom zone: bell, theme, language, logout buttons with bilingual labels', async () => {
+    it('utility bottom zone is gone: bell/theme/language/logout live in the Topbar', async () => {
         setup();
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
-        expect(html).toContain('aria-label="通知中心"');
-        expect(html).toContain('aria-label="切换语言"');
-        expect(html).toContain('aria-label="退出登录"');
+        const html = await render(<FocusDockRail />);
+        expect(html).not.toContain('aria-label="通知中心"');
+        expect(html).not.toContain('aria-label="切换语言"');
+        expect(html).not.toContain('aria-label="退出登录"');
+        expect(html).not.toContain('data-dock-theme');
+        expect(html).not.toContain('NotificationBell');
     });
 
     it('readout zone defaults to brand/active tab name, not a focus name', async () => {
         setup();
-        const html = await render(<FocusDockRail onLogout={() => {}} />);
+        const html = await render(<FocusDockRail />);
         expect(html).toContain('data-dock-readout');
         expect(html).toContain('Fusion');
         useTabs.setState({
@@ -180,7 +182,7 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
             ],
             activeTabId: 'tab1',
         });
-        const html2 = await render(<FocusDockRail onLogout={() => {}} />);
+        const html2 = await render(<FocusDockRail />);
         expect(html2).toContain('健康模块');
     });
 });
@@ -230,7 +232,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
 
     it('pointer near an icon snaps the bracket to it and brightens it', async () => {
         setup();
-        const html = await renderLive(<FocusDockRail onLogout={() => {}} />);
+        const html = await renderLive(<FocusDockRail />);
         expect(html).toBeTruthy();
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160, 'fusion-gov': 220 });
         const focus = await movePointer(20, 170);
@@ -243,7 +245,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
 
     it('pointer beyond threshold hides the bracket', async () => {
         setup();
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100 });
         const focus = await movePointer(500, 500);
         expect(focus).toBe('');
@@ -251,7 +253,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
 
     it('keyboard focus never blurs siblings (a11y mode)', async () => {
         setup();
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
         const target = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
         // React delegates onFocus via focusin in happy-dom.
@@ -278,7 +280,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
             dispatchEvent: () => false,
         })) as unknown as typeof window.matchMedia;
         setup();
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
         await movePointer(20, 170);
         const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
@@ -289,7 +291,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
 
     it('icon-zone scroll invalidates the rect cache (bracket follows remeasured rects)', async () => {
         setup();
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
         // scroll shifts the visual positions; rects must be re-measured
         stubIconRects({ 'fusion-healthy': 300, 'fusion-sick': 360 });
@@ -301,7 +303,7 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
 
     it('readout follows the focused icon name and resets on mouseleave', async () => {
         setup();
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
         await movePointer(20, 110);
         const readout = document.querySelector<HTMLElement>('[data-dock-readout]');

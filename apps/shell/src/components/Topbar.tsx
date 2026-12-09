@@ -6,6 +6,7 @@ import { useManifests } from '@/stores/manifests';
 import { usePalette } from '@/stores/palette';
 import { useTabs } from '@/stores/tabs';
 import { useTasks } from '@/stores/tasks';
+import { useTheme } from '@/stores/theme';
 import {
     ChevronDown,
     CircleUser,
@@ -18,6 +19,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { NotificationBell } from './NotificationBell';
 
 /** Admin/ops entries absorbed into the apps dropdown (D3): everything on
  *  pathForAdminPage except the three user-menu pages below. RBAC gates
@@ -71,12 +73,16 @@ const USER_PAGES: { page: AdminPageName; zh: string; en: string }[] = [
 ];
 
 /**
- * Glass topbar (macOS pass, spec §4 / D3 / D8): left = 新对话 + ⌘K palette;
- * right = pending-approval badge, apps dropdown (admin/ops entries), user
- * menu (Settings/Users/Audit + display name + sign out).
+ * Glass topbar (macOS pass, spec §4 / D3 / D8): left = utility cluster
+ * (bell, theme, language, sign out) + 新对话 + ⌘K palette; right =
+ * pending-approval badge, apps dropdown (admin/ops entries), user menu
+ * (Settings/Users/Audit + display name).
  */
 export function Topbar({ onLogout }: { onLogout: () => void }) {
     const lang = useLang((l) => l.lang);
+    const setLang = useLang((l) => l.setLang);
+    const mode = useTheme((s) => s.mode);
+    const toggleTheme = useTheme((s) => s.toggle);
     const user = useAuth((s) => s.user);
     const pendingApprovals = useTasks((s) => s.items.filter((x) => x.pendingApproval).length);
     const openPalette = usePalette((s) => s.open);
@@ -136,6 +142,45 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
             data-topbar
             className="sticky top-0 z-dropdown flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-border bg-glass px-3 shadow-sm backdrop-blur-xl"
         >
+            {/* Utility cluster (moved from the dock rail bottom zone): bell,
+                theme, language, sign out — leftmost in the header. */}
+            <div className="flex items-center gap-0.5">
+                <span data-topbar-bell>
+                    <NotificationBell />
+                </span>
+                <button
+                    type="button"
+                    data-topbar-theme
+                    onClick={toggleTheme}
+                    aria-label={
+                        mode === 'dark'
+                            ? t('切换到浅色模式', 'Switch to light mode')
+                            : t('切换到深色模式', 'Switch to dark mode')
+                    }
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-text-secondary hover:bg-bg-muted hover:text-text-primary"
+                >
+                    {mode === 'dark' ? '☾' : '☀'}
+                </button>
+                <button
+                    type="button"
+                    data-topbar-lang
+                    onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
+                    aria-label={t('切换语言', 'Toggle language')}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-text-secondary hover:bg-bg-muted hover:text-text-primary"
+                >
+                    {lang === 'zh' ? 'EN' : '中'}
+                </button>
+                <button
+                    type="button"
+                    data-topbar-logout
+                    onClick={onLogout}
+                    aria-label={t('退出登录', 'Sign out')}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary hover:bg-bg-muted hover:text-text-primary"
+                >
+                    <LogOut size={14} aria-hidden />
+                </button>
+            </div>
+            <div className="mx-1 h-5 w-px bg-border" />
             <button
                 type="button"
                 data-topbar-newchat
@@ -252,19 +297,6 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
                                 {label(x)}
                             </button>
                         ))}
-                        <div className="my-1 border-t border-border" />
-                        <button
-                            type="button"
-                            data-topbar-logout
-                            onClick={() => {
-                                setUserOpen(false);
-                                onLogout();
-                            }}
-                            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-text-secondary hover:bg-bg-muted hover:text-text-primary"
-                        >
-                            <LogOut size={13} aria-hidden />
-                            {t('退出登录', 'Sign out')}
-                        </button>
                     </div>
                 ) : null}
             </div>

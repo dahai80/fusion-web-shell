@@ -121,7 +121,20 @@ describe('Topbar (Task 7, D3/D8)', () => {
         expect(usePalette.getState().openState).toBe(true);
     });
 
-    it('user menu holds Settings/Users/Audit plus the display name and sign out', async () => {
+    it('utility cluster sits on the left: bell, theme, language, direct sign out', async () => {
+        setup();
+        await renderLive(<Topbar onLogout={() => {}} />);
+        expect(document.querySelector('[data-topbar-bell]')).toBeTruthy();
+        expect(document.querySelector('[data-topbar-theme]')).toBeTruthy();
+        const lang = document.querySelector<HTMLElement>('[data-topbar-lang]');
+        expect(lang?.textContent).toBe('EN');
+        expect(document.querySelector('[data-topbar-logout]')).toBeTruthy();
+        // they sit before the primary actions in the DOM (left side)
+        const first = [...document.querySelectorAll('[data-topbar] button')][0];
+        expect(first?.getAttribute('aria-label')).toBe('通知中心');
+    });
+
+    it('user menu holds Settings/Users/Audit plus the display name', async () => {
         setup();
         const loggedOut: boolean[] = [];
         await renderLive(<Topbar onLogout={() => loggedOut.push(true)} />);
@@ -134,6 +147,7 @@ describe('Topbar (Task 7, D3/D8)', () => {
         ].map((b) => b.dataset.topbarUserPage);
         expect(pages).toEqual(['settings', 'admin-users', 'audit']);
         expect(document.querySelector('[data-topbar-user-name]')?.textContent).toContain('验收员');
+        // sign out moved out of the menu to the utility cluster
         document
             .querySelector<HTMLButtonElement>('[data-topbar-logout]')
             ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));

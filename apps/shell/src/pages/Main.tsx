@@ -137,7 +137,7 @@ export function MainPage({ onLogout, adminPage = null, adminNode }: Props) {
 
     return (
         <div className="flex h-screen overflow-hidden bg-bg text-text-primary">
-            <FocusDockRail onOpen={handleOpen} onLogout={onLogout} />
+            <FocusDockRail onOpen={handleOpen} />
             <div className="flex min-w-0 flex-1 flex-col">
                 {/* Glass topbar (D3): absorbs the admin/ops entries the
                     sidebar used to carry; sits above the tab strip. */}

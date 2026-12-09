@@ -110,7 +110,7 @@ async function openFlyout(iconId: string): Promise<HTMLElement> {
 describe('DockFlyout (Task 6)', () => {
     it('opens after the 300ms dwell with landmark titles, layer separator, no settings pages', async () => {
         setup([]);
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         const flyout = await openFlyout('fusion-flyout');
         const html = flyout.innerHTML;
         expect(html).toContain('控制台');
@@ -126,7 +126,6 @@ describe('DockFlyout (Task 6)', () => {
         await renderLive(
             <FocusDockRail
                 onOpen={(m, route, pageTitle) => opened.push({ id: m.id, route, pageTitle })}
-                onLogout={() => {}}
             />
         );
         await openFlyout('fusion-flyout');
@@ -142,7 +141,7 @@ describe('DockFlyout (Task 6)', () => {
 
     it('footer 新开实例 opens a second tab for the module (multi semantics)', async () => {
         setup([]);
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         useTabs.setState({
             tabs: [
                 {
@@ -168,7 +167,7 @@ describe('DockFlyout (Task 6)', () => {
 
     it('single-page module flyout shows only the default route entry and the footer', async () => {
         setup([mod('fusion-solo', { title: '单页模块', title_en: 'Solo Module' })]);
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         const flyout = await openFlyout('fusion-solo');
         expect(flyout.querySelectorAll('[data-dock-flyout-item]').length).toBe(1);
         expect(flyout.querySelector('[data-dock-flyout-multi]')).toBeTruthy();
@@ -176,7 +175,7 @@ describe('DockFlyout (Task 6)', () => {
 
     it('mouseleave on the flyout collapses it', async () => {
         setup([]);
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         const flyout = await openFlyout('fusion-flyout');
         flyout.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
         let gone = false;
@@ -189,7 +188,7 @@ describe('DockFlyout (Task 6)', () => {
 
     it('group flyout lists members and their landmark subpages', async () => {
         setup([]);
-        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        await renderLive(<FocusDockRail />);
         const groupIcon = document.querySelector<HTMLElement>('[data-dock-icon^="group:"]');
         expect(groupIcon).toBeTruthy();
         const flyout = await openFlyout(groupIcon?.getAttribute('data-dock-icon') ?? '');

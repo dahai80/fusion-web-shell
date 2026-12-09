@@ -209,8 +209,8 @@ async def main():
         )
         await page.screenshot(path=str(ART / "07-keyboard-focus.png"))
 
-        # 9. light theme toggle from the rail bottom zone
-        theme_btn = page.locator("[data-dock-theme]")
+        # 9. light theme toggle from the topbar utility cluster
+        theme_btn = page.locator("[data-topbar-theme]")
         if await theme_btn.count() > 0:
             await theme_btn.first.click()
             await page.wait_for_timeout(500)

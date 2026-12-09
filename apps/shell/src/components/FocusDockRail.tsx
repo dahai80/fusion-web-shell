@@ -14,7 +14,6 @@ import { groupAllUnreachable, groupTitle, menuGroups, sectionOfId } from '@/stor
 import { useManifests } from '@/stores/manifests';
 import { useNotifications } from '@/stores/notifications';
 import { useTabs } from '@/stores/tabs';
-import { useTheme } from '@/stores/theme';
 import {
     Activity,
     Bot,
@@ -22,7 +21,6 @@ import {
     Clapperboard,
     FileText,
     GraduationCap,
-    LogOut,
     type LucideIcon,
     MessageSquare,
     Package,
@@ -36,7 +34,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DockFlyout, type FlyoutTarget } from './DockFlyout';
-import { NotificationBell } from './NotificationBell';
 
 /** Gateway configs carry PascalCase lucide icon names (issue #99). */
 const NAMED_ICONS: Record<string, LucideIcon> = {
@@ -78,7 +75,6 @@ function iconFor(m: { id: string; icon?: string }): LucideIcon {
 
 interface Props {
     onOpen?(manifest: { id: string }, route?: string, pageTitle?: string): void;
-    onLogout(): void;
 }
 
 /** Section separator inside the dock icon zone. */
@@ -100,7 +96,7 @@ interface DockFocus {
  * defocuses the rest (blur/dim/shrink); keyboard focus gets the same
  * bracket with zero blur (a11y); prefers-reduced-motion drops blur/scale.
  */
-export function FocusDockRail({ onOpen, onLogout }: Props) {
+export function FocusDockRail({ onOpen }: Props) {
     const manifests = useManifests((s) => s.manifests);
     const unreachableIds = useManifests((s) => s.unreachableIds);
     const canView = useAuth((s) => s.canView);
@@ -109,10 +105,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
     const openTab = useTabs((s) => s.openTab);
     const notifItems = useNotifications((s) => s.items);
     const readIds = useNotifications((s) => s.readIds);
-    const mode = useTheme((s) => s.mode);
-    const toggleTheme = useTheme((s) => s.toggle);
     const lang = useLang((l) => l.lang);
-    const setLang = useLang((l) => l.setLang);
     const catalogEntries = useCatalog((s) => s.entries);
     const catalogLoaded = useCatalog((s) => s.loaded);
     const catalogPending = useCatalog((s) => s.gatewayPending);
@@ -469,39 +462,6 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                     </div>
                 ) : null}
             </nav>
-            {/* Zone 3: utility bottom — bell, theme, language, logout. */}
-            <div className="flex shrink-0 flex-col items-center gap-1 border-t border-white/10 py-2">
-                <NotificationBell />
-                <button
-                    type="button"
-                    data-dock-theme
-                    onClick={toggleTheme}
-                    aria-label={
-                        mode === 'dark'
-                            ? t('切换到浅色模式', 'Switch to light mode')
-                            : t('切换到深色模式', 'Switch to dark mode')
-                    }
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-rail-icon hover:bg-white/10"
-                >
-                    {mode === 'dark' ? '☾' : '☀'}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-                    aria-label={t('切换语言', 'Toggle language')}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-rail-icon hover:bg-white/10"
-                >
-                    {lang === 'zh' ? 'EN' : '中'}
-                </button>
-                <button
-                    type="button"
-                    onClick={onLogout}
-                    aria-label={t('退出登录', 'Sign out')}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-rail-icon hover:bg-white/10"
-                >
-                    <LogOut size={16} aria-hidden />
-                </button>
-            </div>
             {flyout ? (
                 <DockFlyout
                     anchorRect={flyout.anchorRect}
