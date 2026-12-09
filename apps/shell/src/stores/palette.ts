@@ -181,17 +181,23 @@ function deepLinkCommand(
 }
 
 /** Query every granted, reachable module's search provider in parallel.
- * Per-provider failure is isolated (warn + skip, R4). */
+ * Per-provider failure is isolated (warn + skip, R4). unreachableIds is the
+ * live heartbeat/mute set from the manifests store (issue #216): the manifest
+ * field alone goes stale mid-session, so palette queries kept hitting a
+ * module that the notification poll had already muted. */
 export async function runSearch(
     manifests: ModuleManifest[],
     canView: (id: string) => boolean,
     query: string,
-    fetcher: SearchFetcher = defaultFetcher()
+    fetcher: SearchFetcher = defaultFetcher(),
+    unreachableIds: Set<string> = new Set()
 ): Promise<PaletteCommand[]> {
     const q = query.trim();
     if (!q) return [];
     const targets = manifests.flatMap((m) =>
-        m.unreachable || !canView(m.id) ? [] : (m.searchProviders ?? []).map((p) => ({ m, p }))
+        m.unreachable || unreachableIds.has(m.id) || !canView(m.id)
+            ? []
+            : (m.searchProviders ?? []).map((p) => ({ m, p }))
     );
     const settled = await Promise.allSettled(
         targets.map(async ({ m, p }) => {

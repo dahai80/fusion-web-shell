@@ -201,6 +201,34 @@ describe('runSearch (G4: cross-module search providers)', () => {
         const results = await runSearch(manifests, canCowork, 'q', async () => ({ items: [] }));
         expect(results).toEqual([]);
     });
+
+    it('providers muted in unreachableIds are skipped (issue #216)', async () => {
+        const manifests = [
+            mk({
+                id: 'fusion-mlx',
+                title: 'mlx',
+                searchProviders: [{ id: 's', label: 'S', endpoint: '/api/mlx' }],
+            }),
+            mk({
+                id: 'fusion-cowork',
+                title: 'cowork',
+                searchProviders: [{ id: 'c', label: 'C', endpoint: '/api/cowork' }],
+            }),
+        ];
+        const calls: string[] = [];
+        const results = await runSearch(
+            manifests,
+            canAll,
+            'q',
+            async (path) => {
+                calls.push(path);
+                return { items: [] };
+            },
+            new Set(['fusion-mlx'])
+        );
+        expect(calls).toEqual(['/api/cowork?q=q']);
+        expect(results).toEqual([]);
+    });
 });
 
 describe('palette store', () => {
