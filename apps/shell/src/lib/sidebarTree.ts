@@ -1,36 +1,42 @@
 import { formatRelativeTime } from '@fusion/web-ui';
 
 /**
- * Sidebar accordion state (issue #46): level 1 = product, level 2 = its
- * pages. One product expanded at a time; the active product auto-expands
- * when a tab focuses it.
+ * Sidebar expansion state (issue #46, revised by #217): level 1 = product,
+ * level 2 = its pages. Products expand INDEPENDENTLY (a Set, mirroring the
+ * group behavior) — the old one-at-a-time accordion made comparing the two
+ * core modules (agent-studio vs cowork) require repeated toggling. The
+ * active product still auto-expands when a tab focuses it.
  */
 
-/** Toggle a product row: switching to it expands it, re-toggling collapses. */
-export function toggleExpanded(prev: string | null, id: string): string | null {
-    return prev === id ? null : id;
+/** Toggle a product's page list: add to / remove from the expanded set. */
+export function toggleExpanded(prev: Set<string>, id: string): Set<string> {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
 }
 
 /**
- * Click on a product's main row (issue #46 follow-up): when collapsed, the
- * click expands the tree and opens the product's default page in one hop;
- * when already expanded, the click collapses it in place (no navigation) —
- * otherwise the row could only ever expand (the chevron was the sole
- * collapse affordance).
+ * Click on a product's main row: opens the product's default page, and
+ * expands its page list when it was collapsed (collapse stays on the
+ * chevron, so navigation is never swallowed by a collapse side effect).
  */
 export function rowClickIntent(
-    expanded: string | null,
+    expanded: Set<string>,
     id: string
 ): { expand: boolean; navigate: boolean } {
-    return expanded === id ? { expand: false, navigate: false } : { expand: true, navigate: true };
+    return { expand: !expanded.has(id), navigate: true };
 }
 
-/** A tab focusing a product forces its expansion; no active tab keeps state. */
+/** A tab focusing a product expands it; other products keep their state. */
 export function syncExpandedWithActive(
-    prev: string | null,
+    prev: Set<string>,
     activeManifestId: string | null
-): string | null {
-    return activeManifestId ?? prev;
+): Set<string> {
+    if (!activeManifestId || prev.has(activeManifestId)) return prev;
+    const next = new Set(prev);
+    next.add(activeManifestId);
+    return next;
 }
 
 /**

@@ -31,33 +31,48 @@ describe('L2 page active state (issue #53)', () => {
     });
 });
 
-describe('sidebar accordion state (issue #46)', () => {
-    it('toggling a product switches expansion to it', () => {
-        expect(toggleExpanded(null, 'fusion-cowork')).toBe('fusion-cowork');
-        expect(toggleExpanded('fusion-mlx', 'fusion-cowork')).toBe('fusion-cowork');
+describe('sidebar expansion state (issue #46, multi-expand per #217)', () => {
+    it('toggling adds a product to the expanded set', () => {
+        expect(toggleExpanded(new Set(), 'fusion-cowork')).toEqual(new Set(['fusion-cowork']));
+        expect(toggleExpanded(new Set(['fusion-mlx']), 'fusion-cowork')).toEqual(
+            new Set(['fusion-mlx', 'fusion-cowork'])
+        );
     });
 
-    it('toggling the expanded product collapses it', () => {
-        expect(toggleExpanded('fusion-cowork', 'fusion-cowork')).toBeNull();
+    it('toggling an expanded product collapses it, others untouched', () => {
+        expect(toggleExpanded(new Set(['fusion-cowork']), 'fusion-cowork')).toEqual(new Set());
+        expect(toggleExpanded(new Set(['fusion-mlx', 'fusion-cowork']), 'fusion-cowork')).toEqual(
+            new Set(['fusion-mlx'])
+        );
     });
 
-    it('active product auto-expands; no active tab keeps current expansion', () => {
-        expect(syncExpandedWithActive('fusion-mlx', 'fusion-cowork')).toBe('fusion-cowork');
-        expect(syncExpandedWithActive('fusion-mlx', null)).toBe('fusion-mlx');
+    it('active product auto-expands; others keep their state; no tab is a no-op', () => {
+        expect(syncExpandedWithActive(new Set(['fusion-mlx']), 'fusion-cowork')).toEqual(
+            new Set(['fusion-mlx', 'fusion-cowork'])
+        );
+        expect(syncExpandedWithActive(new Set(['fusion-mlx']), null)).toEqual(
+            new Set(['fusion-mlx'])
+        );
+        expect(syncExpandedWithActive(new Set(['fusion-cowork']), 'fusion-cowork')).toEqual(
+            new Set(['fusion-cowork'])
+        );
     });
 
-    it('main-row click on a collapsed product expands and navigates', () => {
-        expect(rowClickIntent(null, 'fusion-cowork')).toEqual({ expand: true, navigate: true });
-        expect(rowClickIntent('fusion-mlx', 'fusion-cowork')).toEqual({
+    it('main-row click always navigates; expands only when collapsed', () => {
+        expect(rowClickIntent(new Set(), 'fusion-cowork')).toEqual({
+            expand: true,
+            navigate: true,
+        });
+        expect(rowClickIntent(new Set(['fusion-mlx']), 'fusion-cowork')).toEqual({
             expand: true,
             navigate: true,
         });
     });
 
-    it('main-row click on the expanded product collapses in place (no navigation)', () => {
-        expect(rowClickIntent('fusion-cowork', 'fusion-cowork')).toEqual({
+    it('main-row click on an expanded product navigates without toggling', () => {
+        expect(rowClickIntent(new Set(['fusion-cowork']), 'fusion-cowork')).toEqual({
             expand: false,
-            navigate: false,
+            navigate: true,
         });
     });
 });

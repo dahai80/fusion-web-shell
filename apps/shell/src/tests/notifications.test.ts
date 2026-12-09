@@ -5,6 +5,7 @@ import { useAuth } from '../stores/auth';
 import { useManifests } from '../stores/manifests';
 import {
     recheckDeadlines,
+    resetFactoryMuteForTest,
     setFactoryCardsFetcher,
     setFetcher,
     setKernelCardsFetcher,
@@ -498,6 +499,7 @@ describe('kernel typed approval unification (issue #180)', () => {
 
 describe('factory card unification (issue #183)', () => {
     beforeEach(() => {
+        resetFactoryMuteForTest();
         localStorage.removeItem('fusion.shell.notifications.read');
         useNotifications.setState({ items: [], readIds: new Set(), polling: false });
         useManifests.setState({ manifests: [], loaded: false, unreachableIds: new Set() });

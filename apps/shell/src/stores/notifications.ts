@@ -69,6 +69,14 @@ const MAX_ITEMS_PER_SOURCE = 32;
 // the client-side mark.
 const UNREACHABLE_RECHECK_MS = 60_000;
 const recheckAt = new Map<string, number>();
+/** Issue #216: epoch-ms until which the factory cards fetcher stays muted. */
+let factoryMutedUntil = 0;
+
+/** Test hook: clear the factory mute so a fresh test is not swallowed by a
+ *  previous test's failure window. */
+export function resetFactoryMuteForTest(): void {
+    factoryMutedUntil = 0;
+}
 
 /** Test seam: direct access to the client-side recheck deadlines. */
 export function recheckDeadlines(): Map<string, number> {
@@ -257,31 +265,42 @@ export const useNotifications = create<NotificationsState>((set, get) => ({
         }
         // Issue #183: factory demand drafts + delivery gate cards merge as
         // synthetic approvals items on the cowork module (bell badge parity
-        // with the Agents overview inbox).
-        try {
-            const counts = await factoryCardsFetcher();
-            for (let i = 0; i < counts.demand; i += 1) {
-                merged.push({
-                    id: `fusion-cowork:factory:demand-${i}`,
-                    sourceId: 'factory',
-                    moduleId: 'fusion-cowork',
-                    kind: 'approvals',
-                    title: t('需求草稿待处理', 'Demand draft awaiting handling'),
-                    level: 'info',
-                });
+        // with the Agents overview inbox). Issue #216: failures mute the
+        // fetcher for a recheck window instead of warning every 30s cycle —
+        // the endpoint answers 503 whenever fusion-site is down, and one
+        // muted probe per window is enough to notice it coming back.
+        if (Date.now() >= factoryMutedUntil) {
+            try {
+                const counts = await factoryCardsFetcher();
+                for (let i = 0; i < counts.demand; i += 1) {
+                    merged.push({
+                        id: `fusion-cowork:factory:demand-${i}`,
+                        sourceId: 'factory',
+                        moduleId: 'fusion-cowork',
+                        kind: 'approvals',
+                        title: t('需求草稿待处理', 'Demand draft awaiting handling'),
+                        level: 'info',
+                    });
+                }
+                for (let i = 0; i < counts.gates; i += 1) {
+                    merged.push({
+                        id: `fusion-cowork:factory:gate-${i}`,
+                        sourceId: 'factory',
+                        moduleId: 'fusion-cowork',
+                        kind: 'approvals',
+                        title: t('交付闸口待放行', 'Delivery gate pending advance'),
+                        level: 'warning',
+                    });
+                }
+            } catch (err) {
+                factoryMutedUntil = Date.now() + UNREACHABLE_RECHECK_MS;
+                console.warn(
+                    '[notifications] factory cards poll failed, muted for',
+                    UNREACHABLE_RECHECK_MS / 1000,
+                    's:',
+                    err
+                );
             }
-            for (let i = 0; i < counts.gates; i += 1) {
-                merged.push({
-                    id: `fusion-cowork:factory:gate-${i}`,
-                    sourceId: 'factory',
-                    moduleId: 'fusion-cowork',
-                    kind: 'approvals',
-                    title: t('交付闸口待放行', 'Delivery gate pending advance'),
-                    level: 'warning',
-                });
-            }
-        } catch (err) {
-            console.warn('[notifications] factory cards poll failed:', err);
         }
         set({ items: merged });
         console.log('[notifications] polled', targets.length, 'sources,', merged.length, 'items');

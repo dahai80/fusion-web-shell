@@ -176,7 +176,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
     const readIds = useNotifications((s) => s.readIds);
     const activeTab = tabs.find((tb) => tb.id === activeTabId) ?? null;
     const activeManifestId = activeTab?.manifestId ?? null;
-    const [expanded, setExpanded] = useState<string | null>(null);
+    const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
     // In-shell SPA route highlight (issue #137, #174): track the pathname and
     // derive per-page active states from it.
     const [adminPath, setAdminPath] = useState(() => window.location.pathname);
@@ -269,7 +269,7 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                         type="button"
                         onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
                         className="rounded p-1 text-xs text-text-muted hover:bg-bg-muted"
-                        aria-label="toggle language"
+                        aria-label={t('切换语言', 'Toggle language')}
                     >
                         {lang === 'zh' ? 'EN' : '中'}
                     </button>
@@ -277,7 +277,11 @@ export function Sidebar({ onOpen, onLogout }: Props) {
                         type="button"
                         onClick={toggleTheme}
                         className="rounded p-1 text-xs text-text-muted hover:bg-bg-muted"
-                        aria-label="toggle theme"
+                        aria-label={
+                            mode === 'dark'
+                                ? t('切换到浅色模式', 'Switch to light mode')
+                                : t('切换到深色模式', 'Switch to dark mode')
+                        }
                     >
                         {mode === 'dark' ? t('浅色', 'Light') : t('深色', 'Dark')}
                     </button>
@@ -1053,8 +1057,8 @@ function ModuleMenuRow({
     lang: 'zh' | 'en';
     activeTab: { id: string; manifestId: string; route?: string } | null;
     activeManifestId: string | null;
-    expanded: string | null;
-    setExpanded: React.Dispatch<React.SetStateAction<string | null>>;
+    expanded: Set<string>;
+    setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>;
     unreachableIds: Set<string>;
     notifItems: { id: string; moduleId: string; kind: string }[];
     readIds: Set<string>;
@@ -1070,7 +1074,7 @@ function ModuleMenuRow({
     const pages = m.pages ?? [];
     const landmarks = splitLandmarks(pages);
     const { dev: devPages, prod: prodPages } = splitPageLayers(pages);
-    const open = expanded === m.id;
+    const open = expanded.has(m.id);
     const unread = unreadCountFor(notifItems, readIds, m.id);
     const Icon = iconFor(m);
     return (
@@ -1083,7 +1087,7 @@ function ModuleMenuRow({
                     onClick={() => {
                         const intent = rowClickIntent(expanded, m.id);
                         if (intent.navigate) onOpen(m);
-                        setExpanded((prev) => (intent.expand ? m.id : toggleExpanded(prev, m.id)));
+                        if (intent.expand) setExpanded((prev) => toggleExpanded(prev, m.id));
                     }}
                     className={`flex min-w-0 flex-1 items-center gap-2 px-2 text-left ${TYPE_SCALE.l1} ${active ? TYPE_SCALE.l1Active : TYPE_SCALE.l1Idle}`}
                 >

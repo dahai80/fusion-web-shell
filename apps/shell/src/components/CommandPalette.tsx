@@ -27,6 +27,7 @@ export function CommandPalette() {
     const setQuery = usePalette((s) => s.setQuery);
     const setActive = usePalette((s) => s.setActive);
     const manifests = useManifests((s) => s.manifests);
+    const unreachableIds = useManifests((s) => s.unreachableIds);
     const canView = useAuth((s) => s.canView);
     const lang = useLang((s) => s.lang);
     const [searchResults, setSearchResults] = useState<PaletteCommand[]>([]);
@@ -61,14 +62,14 @@ export function CommandPalette() {
             return;
         }
         const timer = setTimeout(() => {
-            runSearch(manifests, canView, q)
+            runSearch(manifests, canView, q, undefined, unreachableIds)
                 .then((cmds) => {
                     if (usePalette.getState().query.trim() === q) setSearchResults(cmds);
                 })
                 .catch((err) => console.warn('[palette] search failed:', err));
         }, SEARCH_DEBOUNCE_MS);
         return () => clearTimeout(timer);
-    }, [query, openState, manifests, canView]);
+    }, [query, openState, manifests, canView, unreachableIds]);
 
     const localCmds = useMemo(() => {
         const nav = buildNavCommands(manifests, canView, lang);
