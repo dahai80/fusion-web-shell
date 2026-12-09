@@ -1,6 +1,8 @@
 export {
     cssVarName,
     fontStacks,
+    materials,
+    motion,
     palette,
     radius,
     shadow,

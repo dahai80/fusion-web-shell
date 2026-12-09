@@ -19,6 +19,14 @@ export interface Palette {
     brand: string;
     bgSidebar: string;
     brandHover: string;
+    /** Focus dock rail (macOS pass, spec D1): identical in both themes —
+     *  the rail stays dark emerald regardless of html.light. */
+    railBg: string;
+    railBgElevated: string;
+    railIcon: string;
+    railIconActive: string;
+    railText: string;
+    focusBracket: string;
 }
 
 export const palette: { dark: Palette; light: Palette } = {
@@ -38,6 +46,12 @@ export const palette: { dark: Palette; light: Palette } = {
         brand: '#4f7cff',
         bgSidebar: '#131722',
         brandHover: '#6b93ff',
+        railBg: '#0c1f1a',
+        railBgElevated: '#12281f',
+        railIcon: '#9fb8ad',
+        railIconActive: '#e8fff4',
+        railText: '#cfe8db',
+        focusBracket: '#34d399',
     },
     light: {
         bg: '#f5f6f8',
@@ -55,6 +69,12 @@ export const palette: { dark: Palette; light: Palette } = {
         brand: '#2f5fe8',
         bgSidebar: '#eceef2',
         brandHover: '#264ec4',
+        railBg: '#0c1f1a',
+        railBgElevated: '#12281f',
+        railIcon: '#9fb8ad',
+        railIconActive: '#e8fff4',
+        railText: '#cfe8db',
+        focusBracket: '#34d399',
     },
 };
 
@@ -74,7 +94,24 @@ export const radius = {
     card: '0.5rem',
     lg: '0.75rem',
     input: '1rem',
+    '2xl': '1rem',
     full: '9999px',
+} as const;
+
+/** Glass materials (macOS pass): translucent surfaces paired with
+ *  backdrop-blur by the consumer. rgb() form — kept out of Palette because
+ *  the palette contract is hex-only. --fs-glass-border is a plain color. */
+export const materials = {
+    glassDark: 'rgb(19 23 34 / 0.72)',
+    glassLight: 'rgb(255 255 255 / 0.72)',
+    glassBorder: 'rgb(255 255 255 / 0.08)',
+} as const;
+
+/** Motion tokens (macOS pass): focus-bracket snap and depth-of-field fades. */
+export const motion = {
+    easeSnap: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    durSnap: '160ms',
+    durDof: '220ms',
 } as const;
 
 /** System font stacks (issue #85, D2 — no webfont bundling). Values mirror
