@@ -71,6 +71,28 @@ describe('buildNavCommands (G4: navigation source)', () => {
         const all = buildNavCommands(manifests, canAll, 'zh');
         expect(all.map((c) => c.label)).toEqual(['fusion-cowork', 'fusion-mlx', 'fusion-sec']);
     });
+
+    it('indexes settings-tier pages with a Settings hint and landmark keywords (issue #213)', () => {
+        const manifests = [
+            mk({
+                id: 'fusion-cowork',
+                pages: [
+                    { route: '/workflows', title: '工作流', landmark: 'Build' },
+                    { route: '/skills', title: '技能', title_en: 'Skills', tier: 'settings' },
+                ],
+            }),
+        ];
+        const cmds = buildNavCommands(manifests, canAll, 'zh');
+        expect(cmds).toHaveLength(3); // module + both pages; settings not dropped
+        const wf = cmds[1]!;
+        expect(filterCommands([wf], 'build')).toHaveLength(1);
+        const skills = cmds[2]!;
+        expect(skills.hint).toBe('设置');
+        expect(filterCommands([skills], '设置')).toHaveLength(1);
+        const en = buildNavCommands(manifests, canAll, 'en');
+        expect(en[2]!.hint).toBe('Settings');
+        expect(filterCommands([en[2]!], 'skills')).toHaveLength(1);
+    });
 });
 
 describe('QUICK_ACTIONS (G4: execution source)', () => {

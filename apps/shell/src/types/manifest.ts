@@ -24,6 +24,15 @@ export interface ModulePage {
      *  the manifest serving chain strips it — the shell then renders one
      *  flat page list (honest degradation). */
     layer?: 'dev' | 'prod';
+    /** Entry-consolidation tier (issue #213): 'primary' pages are landmark
+     *  candidates, 'settings' pages stay out of the sidebar (command palette
+     *  still indexes them). Default 'primary'; absent fields on every page
+     *  keep the flat rendering (honest degradation, same chain as `layer`). */
+    tier?: 'primary' | 'settings';
+    /** Landmark (issue #213): groups this page under one Tier-1 entry. The
+     *  first primary page in a landmark is its default route. Rendered
+     *  verbatim as the row label. */
+    landmark?: string;
 }
 
 export type NotificationKind = 'approvals' | 'runs' | 'engine' | 'tasks';
