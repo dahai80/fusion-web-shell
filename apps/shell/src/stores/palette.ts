@@ -42,11 +42,16 @@ export function buildNavCommands(
         });
         for (const page of m.pages ?? []) {
             const pageTitle = lang === 'en' && page.title_en ? page.title_en : page.title;
+            // Issue #213: settings-tier pages stay sidebar-hidden but the
+            // palette still indexes them (hidden != gone); landmark joins
+            // the fuzzy keywords so "build" finds Build-folded pages.
+            const settings = page.tier === 'settings';
             cmds.push({
                 id: `nav:${m.id}:${page.route}`,
                 group: 'nav',
                 label: `${title} · ${pageTitle}`,
-                keywords: `${m.id} ${page.route} ${page.title} ${page.title_en ?? ''}`,
+                hint: settings ? (lang === 'en' ? 'Settings' : '设置') : undefined,
+                keywords: `${m.id} ${page.route} ${page.title} ${page.title_en ?? ''} ${page.landmark ?? ''}${settings ? ` ${lang === 'en' ? 'settings' : '设置'}` : ''}`,
                 run() {
                     useTabs.getState().openTab(m, { route: page.route, pageTitle });
                 },

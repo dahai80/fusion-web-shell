@@ -901,6 +901,105 @@ export function splitPageLayers(pages: ModulePage[]): {
     };
 }
 
+/** Issue #213: three-tier entry model. When any page carries `tier` or
+ *  `landmark`, the module switches from the flat page list to Tier-1
+ *  landmarks: `tier: 'settings'` pages leave the sidebar (command palette
+ *  still indexes them) and the rest fold under their landmark in
+ *  first-occurrence order. Absent fields on every page -> null, the caller
+ *  keeps today's flat rendering (honest degradation, same pattern as
+ *  splitPageLayers). */
+export function splitLandmarks(
+    pages: ModulePage[]
+): { loose: ModulePage[]; groups: { name: string; pages: ModulePage[] }[] } | null {
+    if (!pages.some((p) => p.tier === 'settings' || p.landmark)) return null;
+    const loose: ModulePage[] = [];
+    const groups: { name: string; pages: ModulePage[] }[] = [];
+    const byName = new Map<string, { name: string; pages: ModulePage[] }>();
+    for (const p of pages) {
+        if (p.tier === 'settings') continue;
+        const name = p.landmark ?? '';
+        if (!name) {
+            loose.push(p);
+            continue;
+        }
+        let g = byName.get(name);
+        if (!g) {
+            g = { name, pages: [] };
+            byName.set(name, g);
+            groups.push(g);
+        }
+        g.pages.push(p);
+    }
+    return { loose, groups };
+}
+
+/** Issue #213 Tier-1 landmark row: click opens the landmark's default route
+ *  (first primary page) and folds out the remaining pages as tabs; chevron
+ *  toggles the folded list without navigating. Label is the manifest
+ *  `landmark` string, rendered verbatim. */
+export function LandmarkRow({
+    m,
+    name,
+    pages,
+    lang,
+    activeTab,
+    onOpen,
+}: {
+    m: ModuleManifest;
+    name: string;
+    pages: ModulePage[];
+    lang: 'zh' | 'en';
+    activeTab: { id: string; manifestId: string; route?: string } | null;
+    onOpen(manifest: ModuleManifest, route?: string, pageTitle?: string): void;
+}) {
+    const [foldedOpen, setFoldedOpen] = useState(false);
+    const first = pages[0];
+    const active = pages.some((p) => isPageActive(activeTab, m.id, p.route));
+    if (!first) return null;
+    const pageTitle = lang === 'en' && first.title_en ? first.title_en : first.title;
+    return (
+        <div>
+            <div
+                className={`flex h-8 items-center rounded-lg pr-0.5 ${active ? 'bg-brand/10' : 'hover:bg-bg-muted'}`}
+            >
+                <button
+                    type="button"
+                    onClick={() => {
+                        onOpen(m, first.route, pageTitle);
+                        setFoldedOpen(true);
+                    }}
+                    className={`flex min-w-0 flex-1 items-center rounded-lg pl-4 pr-2 text-left ${TYPE_SCALE.l2} ${active ? TYPE_SCALE.l2Active : TYPE_SCALE.l2Idle}`}
+                >
+                    <span className="truncate">{name}</span>
+                </button>
+                {pages.length > 1 ? (
+                    <button
+                        type="button"
+                        aria-expanded={foldedOpen}
+                        aria-label={`${t('展开折叠页', 'Expand folded pages')}: ${name}`}
+                        onClick={() => setFoldedOpen((v) => !v)}
+                        className={`ml-0.5 shrink-0 rounded p-1 ${TYPE_SCALE.affix} ${foldedOpen ? 'rotate-90' : ''}`}
+                    >
+                        ▸
+                    </button>
+                ) : null}
+            </div>
+            {foldedOpen
+                ? pages.map((page) => (
+                      <PageRow
+                          key={`${m.id}:${page.route}`}
+                          m={m}
+                          page={page}
+                          lang={lang}
+                          activeTab={activeTab}
+                          onOpen={onOpen}
+                      />
+                  ))
+                : null}
+        </div>
+    );
+}
+
 /** L2 page row inside a module menu: deep-links `${entry}#${route}` (#24). */
 function PageRow({
     m,
@@ -969,6 +1068,7 @@ function ModuleMenuRow({
     const active = activeManifestId === m.id;
     const alreadyOpen = tabs.some((tb) => tb.manifestId === m.id);
     const pages = m.pages ?? [];
+    const landmarks = splitLandmarks(pages);
     const { dev: devPages, prod: prodPages } = splitPageLayers(pages);
     const open = expanded === m.id;
     const unread = unreadCountFor(notifItems, readIds, m.id);
@@ -1037,38 +1137,64 @@ function ModuleMenuRow({
                 ) : null}
             </div>
             {open ? (
-                <>
-                    {devPages.map((page) => (
-                        <PageRow
-                            key={`${m.id}:${page.route}`}
-                            m={m}
-                            page={page}
-                            lang={lang}
-                            activeTab={activeTab}
-                            onOpen={onOpen}
-                        />
-                    ))}
-                    {prodPages.length > 0 ? (
-                        <>
-                            <div
-                                className="flex h-6 items-center pl-8 text-[10px] font-medium uppercase tracking-wider text-text-muted"
-                                aria-hidden
-                            >
-                                {t('生产层', 'Prod layer')}
-                            </div>
-                            {prodPages.map((page) => (
-                                <PageRow
-                                    key={`${m.id}:${page.route}`}
-                                    m={m}
-                                    page={page}
-                                    lang={lang}
-                                    activeTab={activeTab}
-                                    onOpen={onOpen}
-                                />
-                            ))}
-                        </>
-                    ) : null}
-                </>
+                landmarks ? (
+                    <>
+                        {landmarks.loose.map((page) => (
+                            <PageRow
+                                key={`${m.id}:${page.route}`}
+                                m={m}
+                                page={page}
+                                lang={lang}
+                                activeTab={activeTab}
+                                onOpen={onOpen}
+                            />
+                        ))}
+                        {landmarks.groups.map((g) => (
+                            <LandmarkRow
+                                key={`${m.id}:${g.name}`}
+                                m={m}
+                                name={g.name}
+                                pages={g.pages}
+                                lang={lang}
+                                activeTab={activeTab}
+                                onOpen={onOpen}
+                            />
+                        ))}
+                    </>
+                ) : (
+                    <>
+                        {devPages.map((page) => (
+                            <PageRow
+                                key={`${m.id}:${page.route}`}
+                                m={m}
+                                page={page}
+                                lang={lang}
+                                activeTab={activeTab}
+                                onOpen={onOpen}
+                            />
+                        ))}
+                        {prodPages.length > 0 ? (
+                            <>
+                                <div
+                                    className="flex h-6 items-center pl-8 text-[10px] font-medium uppercase tracking-wider text-text-muted"
+                                    aria-hidden
+                                >
+                                    {t('生产层', 'Prod layer')}
+                                </div>
+                                {prodPages.map((page) => (
+                                    <PageRow
+                                        key={`${m.id}:${page.route}`}
+                                        m={m}
+                                        page={page}
+                                        lang={lang}
+                                        activeTab={activeTab}
+                                        onOpen={onOpen}
+                                    />
+                                ))}
+                            </>
+                        ) : null}
+                    </>
+                )
             ) : null}
         </div>
     );

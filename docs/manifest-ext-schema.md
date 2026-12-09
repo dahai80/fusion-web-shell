@@ -57,6 +57,24 @@ Deep-link form (single form, shell#24): tab src becomes `${entry}#${route}`.
 The host lists pages as sub-entries under the module in the sidebar, mobile
 drawer, and ⌘K navigation.
 
+### page.tier / page.landmark — three-tier entries (shell#213)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tier` | `"primary"` \| `"settings"` | no | Default `"primary"`. `settings` pages leave the sidebar; the ⌘K palette still indexes them (hidden ≠ gone) |
+| `landmark` | string | no | Tier-1 group label, rendered verbatim. The first primary page in a landmark is its default route |
+
+When at least one page carries either field, the module's sidebar section
+switches from the flat page list to ≤6 landmark rows: clicking a landmark
+opens its default route and folds out the remaining pages as tabs; pages
+without a `landmark` render flat above the groups. Absent fields on every
+page keep today's flat rendering (honest degradation, same chain as
+`layer`). Gateway pass-through of these fields is tracked upstream — until
+it lands the shell sees them stripped and degrades.
+
+Design + per-page assignment table:
+`factory-research/reports/2026-12-09-web-shell-entry-consolidation.md`.
+
 ## notifications — notification center poll sources
 
 | Field | Type | Required | Description |
