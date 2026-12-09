@@ -192,7 +192,13 @@ function toPage(rec: Record<string, unknown>): ModulePage | null {
     const route = str(rec.route);
     const title = str(rec.title);
     if (!route || !title || !route.startsWith('/') || route.includes('#')) return null;
-    return { route, title, title_en: str(rec.title_en) ?? undefined };
+    // Issue #213: three-tier entry fields. Same additive chain as layer
+    // (#153) — unknown/garbage values drop to undefined, which keeps the
+    // flat rendering (honest degradation).
+    const tier = rec.tier === 'primary' || rec.tier === 'settings' ? rec.tier : undefined;
+    const rawLandmark = str(rec.landmark);
+    const landmark = rawLandmark && rawLandmark.length <= 64 ? rawLandmark : undefined;
+    return { route, title, title_en: str(rec.title_en) ?? undefined, tier, landmark };
 }
 
 function toNotificationSource(rec: Record<string, unknown>): NotificationSource | null {
