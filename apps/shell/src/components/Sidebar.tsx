@@ -12,7 +12,6 @@ import {
     MODULE_STATUS_DOT,
     type ModuleStatus,
     groupStatus,
-    isPageActive,
     loadLastSeen,
     moduleStatus,
     offlineTooltip,
@@ -39,7 +38,7 @@ import { usePrefs } from '@/stores/prefs';
 import { useTabs } from '@/stores/tabs';
 import { useTasks } from '@/stores/tasks';
 import { useTheme } from '@/stores/theme';
-import type { ModuleManifest, ModulePage } from '@/types/manifest';
+import type { ModuleManifest } from '@/types/manifest';
 import {
     Activity,
     Bot,
@@ -77,7 +76,7 @@ interface Props {
 }
 
 /** Sidebar type scale moved to lib/pageTree (macOS dock pass). */
-import { TYPE_SCALE } from '@/lib/pageTree';
+import { TYPE_SCALE, LandmarkRow, PageRow, splitLandmarks, splitPageLayers } from '@/lib/pageTree';
 
 /** Sections collapsible per MT-3: domain + platform; core/governance stay open. */
 const COLLAPSIBLE_SECTIONS: ReadonlySet<string> = new Set(['domain', 'platform']);
@@ -876,16 +875,7 @@ function GroupStatusDot({
     );
 }
 
-export {
-    TYPE_SCALE,
-    splitPageLayers,
-    splitLandmarks,
-    LandmarkRow,
-} from '@/lib/pageTree';
-
-        </div>
-    );
-}
+export { LandmarkRow, splitLandmarks, splitPageLayers };
 
 /**
  * One module row (issue #71, retooled by #99/MT-2): 32px row with a 16px

@@ -1,5 +1,5 @@
 import type { Config } from 'tailwindcss';
-import { cssVarName, materials, palette, radius, shadow, typography, zIndex } from './tokens';
+import { cssVarName, palette, radius, shadow, typography, zIndex } from './tokens';
 
 /**
  * Tailwind preset generated from the token source (G5): every fusion web UI

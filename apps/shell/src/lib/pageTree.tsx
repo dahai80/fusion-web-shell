@@ -134,7 +134,7 @@ export function LandmarkRow({
 }
 
 /** L2 page row inside a module menu: deep-links `${entry}#${route}` (#24). */
-function PageRow({
+export function PageRow({
     m,
     page,
     lang,
