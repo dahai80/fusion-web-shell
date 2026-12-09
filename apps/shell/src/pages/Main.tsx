@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { TabManager } from '@/components/TabManager';
 import { TabStrip } from '@/components/TabStrip';
 import { pushToast } from '@/components/ToastHost';
+import { Topbar } from '@/components/Topbar';
 import { type AdminPageName, navigateShell } from '@/lib/adminRoute';
 import { t, useLang } from '@/stores/lang';
 import { useManifests } from '@/stores/manifests';
@@ -138,6 +139,9 @@ export function MainPage({ onLogout, adminPage = null, adminNode }: Props) {
         <div className="flex h-screen overflow-hidden bg-bg text-text-primary">
             <Sidebar onOpen={handleOpen} onLogout={onLogout} />
             <div className="flex min-w-0 flex-1 flex-col">
+                {/* Glass topbar (D3): absorbs the admin/ops entries the
+                    sidebar used to carry; sits above the tab strip. */}
+                <Topbar onLogout={onLogout} />
                 <TabStrip onActivate={exitAdminView} />
                 {/* TabManager stays mounted while an admin page shows (issue #51):
                     display:none only, KeepAlive iframe state survives (PRD §6). */}
