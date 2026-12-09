@@ -182,6 +182,29 @@ describe('manifest ext fields (issue #24: searchProviders/pages/notifications)',
         ]);
     });
 
+    it('sanitizes page tier/landmark (issue #213); garbage drops to undefined', () => {
+        reset();
+        useManifests.getState().setUpstream([
+            {
+                id: 'fusion-as',
+                title: 'as',
+                path: '/shell/fusion-as/',
+                entry: '/shell/fusion-as/',
+                devices: ['desktop'],
+                category: 'platform',
+                pages: [
+                    { route: '/a', title: 'A', tier: 'settings', landmark: 'Run' },
+                    { route: '/b', title: 'B', tier: 'bogus', landmark: 'x'.repeat(65) },
+                    { route: '/c', title: 'C', landmark: 'Build' },
+                ],
+            } as unknown as ManifestDto,
+        ]);
+        const pages = useManifests.getState().manifests[0]!.pages ?? [];
+        expect(pages[0]).toEqual({ route: '/a', title: 'A', tier: 'settings', landmark: 'Run' });
+        expect(pages[1]).toEqual({ route: '/b', title: 'B' });
+        expect(pages[2]).toEqual({ route: '/c', title: 'C', landmark: 'Build' });
+    });
+
     it('drops invalid ext entries and absent fields stay undefined', () => {
         reset();
         useManifests.getState().setUpstream([
