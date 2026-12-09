@@ -35,6 +35,7 @@ import {
     Waves,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { DockFlyout, type FlyoutTarget } from './DockFlyout';
 import { NotificationBell } from './NotificationBell';
 
 /** Gateway configs carry PascalCase lucide icon names (issue #99). */
@@ -166,6 +167,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
               id: string;
               label: string;
               first: (typeof manifests)[number];
+              members: (typeof manifests)[number][];
               offline: boolean;
           }
         | { kind: 'catalog'; id: string; label: string; entry: CatalogEntry };
@@ -182,6 +184,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                             id: `group:${entry.id}`,
                             label: groupTitle(entry, lang),
                             first,
+                            members: entry.members,
                             offline: groupAllUnreachable(entry.members, unreachableIds),
                         },
                     ];
@@ -265,16 +268,75 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
         applyFocus(null, 'idle');
     };
 
+    // Flyout (D2): 300ms dwell on a module/group icon opens the glass menu
+    // panel; leaving icon before that cancels, leaving rail/flyout closes.
+    const [flyout, setFlyout] = useState<{
+        anchorRect: { top: number; right: number };
+        target: FlyoutTarget;
+    } | null>(null);
+    const hoverTimer = useRef<number | null>(null);
+    const leaveTimer = useRef<number | null>(null);
+    const clearHover = (): void => {
+        if (hoverTimer.current !== null) {
+            clearTimeout(hoverTimer.current);
+            hoverTimer.current = null;
+        }
+    };
+    const closeFlyout = (): void => {
+        clearHover();
+        if (leaveTimer.current !== null) {
+            clearTimeout(leaveTimer.current);
+            leaveTimer.current = null;
+        }
+        setFlyout(null);
+    };
+    const onIconHover = (target: FlyoutTarget, el: HTMLElement): void => {
+        clearHover();
+        if (leaveTimer.current !== null) {
+            clearTimeout(leaveTimer.current);
+            leaveTimer.current = null;
+        }
+        hoverTimer.current = window.setTimeout(() => {
+            hoverTimer.current = null;
+            const r = el.getBoundingClientRect();
+            setFlyout({ anchorRect: { top: r.top, right: r.right }, target });
+            console.log('[focusDock] flyout open', target.kind);
+        }, 300);
+    };
+    // Pointer crossing the rail edge on the way to the flyout must not kill
+    // it: close is deferred and cancelled by the flyout's own mouseenter.
+    const deferredClose = (): void => {
+        clearHover();
+        if (!flyout) return;
+        if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+        leaveTimer.current = window.setTimeout(() => {
+            leaveTimer.current = null;
+            setFlyout(null);
+        }, 300);
+    };
+    const flyoutTargetOf = (entry: DockEntry): FlyoutTarget | null => {
+        if (entry.kind === 'module') return { kind: 'module', m: entry.m };
+        if (entry.kind === 'group')
+            return { kind: 'group', id: entry.id, title: entry.label, members: entry.members };
+        return null;
+    };
+
     const onFocusIn = (e: React.FocusEvent): void => {
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-dock-icon]');
         const id = el?.getAttribute('data-dock-icon') ?? null;
-        if (id) applyFocus(id, 'keyboard');
+        if (id) {
+            applyFocus(id, 'keyboard');
+            const entry = flatEntries.find((en) => en.id === id);
+            const target = entry ? flyoutTargetOf(entry) : null;
+            if (target && el) onIconHover(target, el);
+        }
     };
 
     const onFocusOut = (e: React.FocusEvent): void => {
         const next = e.relatedTarget as HTMLElement | null;
         if (next?.closest('[data-dock-rail]')) return;
         applyFocus(null, 'idle');
+        clearHover();
     };
 
     // Icons registered during render feed the readout label lookup.
@@ -289,7 +351,10 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
             data-dock-rail
             className="fixed left-0 top-0 z-dropdown flex h-screen w-16 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay"
             onMouseMove={onPointerMove}
-            onMouseLeave={onPointerLeave}
+            onMouseLeave={() => {
+                onPointerLeave();
+                deferredClose();
+            }}
             onFocus={onFocusIn}
             onBlur={onFocusOut}
         >
@@ -329,6 +394,7 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                 aria-label={t('模块导航', 'Module navigation')}
                 onScroll={() => {
                     rectsRef.current = null;
+                    closeFlyout();
                 }}
             >
                 {sectionBlocks.map((block) => (
@@ -345,6 +411,9 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                                         aria-label={entry.label}
                                         title={entry.label}
                                         onClick={() => openModule(entry.first)}
+                                        onMouseEnter={(e) =>
+                                            onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
+                                        }
                                         style={iconStyle(entry.id)}
                                         className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10"
                                     >
@@ -385,6 +454,10 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                                     readIds={readIds}
                                     onOpen={openModule}
                                     style={iconStyle(entry.id)}
+                                    onHoverEnter={(e) =>
+                                        onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
+                                    }
+                                    onHoverLeave={clearHover}
                                 />
                             );
                         })}
@@ -428,6 +501,34 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                     <LogOut size={16} aria-hidden />
                 </button>
             </div>
+            {flyout ? (
+                <DockFlyout
+                    anchorRect={flyout.anchorRect}
+                    target={flyout.target}
+                    onOpenPage={(m, page) => {
+                        closeFlyout();
+                        const pageTitle =
+                            lang === 'en' && page.title_en ? page.title_en : page.title;
+                        if (onOpen) onOpen(m, page.route, pageTitle);
+                        else openTab(m, { route: page.route, pageTitle });
+                    }}
+                    onOpenModule={(m) => {
+                        closeFlyout();
+                        openModule(m);
+                    }}
+                    onOpenNewInstance={(m) => {
+                        closeFlyout();
+                        openTab(m, { multi: true });
+                    }}
+                    onHoverResume={() => {
+                        if (leaveTimer.current !== null) {
+                            clearTimeout(leaveTimer.current);
+                            leaveTimer.current = null;
+                        }
+                    }}
+                    onClose={closeFlyout}
+                />
+            ) : null}
             {catalogItem ? (
                 <DockCatalogDialog entry={catalogItem} onClose={() => setCatalogItem(null)} />
             ) : null}
@@ -444,6 +545,8 @@ function DockIcon({
     readIds,
     onOpen,
     style,
+    onHoverEnter,
+    onHoverLeave,
 }: {
     m: { id: string; icon?: string };
     label: string;
@@ -452,6 +555,8 @@ function DockIcon({
     readIds: Set<string>;
     onOpen(m: { id: string }): void;
     style: React.CSSProperties;
+    onHoverEnter?(e: React.MouseEvent<HTMLButtonElement>): void;
+    onHoverLeave?(): void;
 }) {
     const Icon = iconFor(m);
     const unread = unreadCountFor(notifItems, readIds, m.id);
@@ -472,6 +577,8 @@ function DockIcon({
             title={tooltip}
             style={style}
             onClick={() => onOpen(m)}
+            onMouseEnter={onHoverEnter}
+            onMouseLeave={onHoverLeave}
             className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10 hover:text-rail-icon-active"
         >
             <Icon size={20} strokeWidth={1.75} aria-hidden />
