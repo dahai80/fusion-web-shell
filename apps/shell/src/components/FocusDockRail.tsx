@@ -1,4 +1,5 @@
 import { type CatalogEntry, catalogRows, groupedCatalogRows } from '@/lib/catalogTree';
+import { type IconRect, applyDof, measureIcons, nearestIcon } from '@/lib/focusDock';
 import {
     MODULE_STATUS_DOT,
     loadLastSeen,
@@ -33,7 +34,7 @@ import {
     TrendingUp,
     Waves,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NotificationBell } from './NotificationBell';
 
 /** Gateway configs carry PascalCase lucide icon names (issue #99). */
@@ -84,11 +85,19 @@ function DockSep({ section }: { section: string }) {
     return <div data-dock-sep={section} className="mx-3 my-1.5 border-t border-white/10" />;
 }
 
+type DockMode = 'idle' | 'pointer' | 'keyboard';
+
+interface DockFocus {
+    id: string | null;
+    mode: DockMode;
+}
+
 /**
  * Focus dock rail (macOS pass, spec §2): deep-emerald floating narrow rail,
  * three zones — readout, icon zone (four fixed sections), utility bottom.
- * Static structure here; bracket snap + depth-of-field live in the
- * interaction layer (see lib/focusDock helpers).
+ * Pointer move snaps the focus bracket overlay to the nearest icon and
+ * defocuses the rest (blur/dim/shrink); keyboard focus gets the same
+ * bracket with zero blur (a11y); prefers-reduced-motion drops blur/scale.
  */
 export function FocusDockRail({ onOpen, onLogout }: Props) {
     const manifests = useManifests((s) => s.manifests);
@@ -109,10 +118,30 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
     const loadCatalog = useCatalog((s) => s.load);
     const [catalogItem, setCatalogItem] = useState<CatalogEntry | null>(null);
     const activeTab = tabs.find((tb) => tb.id === activeTabId) ?? null;
+    const navRef = useRef<HTMLElement | null>(null);
+    const rafRef = useRef<number | null>(null);
+    const rectsRef = useRef<IconRect[] | null>(null);
+    const [focus, setFocus] = useState<DockFocus>({ id: null, mode: 'idle' });
+    const [bracket, setBracket] = useState<IconRect | null>(null);
+    const [reduced, setReduced] = useState(
+        () =>
+            typeof window !== 'undefined' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
 
     useEffect(() => {
         void loadCatalog();
     }, [loadCatalog]);
+
+    useEffect(() => {
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const sync = () => {
+            setReduced(mq.matches);
+            console.log('[focusDock] reduced motion', mq.matches);
+        };
+        mq.addEventListener?.('change', sync);
+        return () => mq.removeEventListener?.('change', sync);
+    }, []);
 
     const notInstalledBySection = new Map(
         catalogLoaded && !catalogPending && catalogEntries.length > 0
@@ -128,6 +157,71 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
 
     const sections = menuGroups(manifests, canView, false, lang);
 
+    // Declarative icon table (built before render): drives the DOF map and
+    // the readout label lookup without render-order tricks.
+    type DockEntry =
+        | { kind: 'module'; id: string; label: string; m: (typeof manifests)[number] }
+        | {
+              kind: 'group';
+              id: string;
+              label: string;
+              first: (typeof manifests)[number];
+              offline: boolean;
+          }
+        | { kind: 'catalog'; id: string; label: string; entry: CatalogEntry };
+    const sectionBlocks = sections.map((sec) => ({
+        section: sec.section as string,
+        entries: [
+            ...sec.items.flatMap((entry): DockEntry[] => {
+                if (entry.kind === 'group') {
+                    const first = entry.members[0];
+                    if (!first) return [];
+                    return [
+                        {
+                            kind: 'group' as const,
+                            id: `group:${entry.id}`,
+                            label: groupTitle(entry, lang),
+                            first,
+                            offline: groupAllUnreachable(entry.members, unreachableIds),
+                        },
+                    ];
+                }
+                const label = lang === 'en' ? (entry.m.title_en ?? entry.m.title) : entry.m.title;
+                return [{ kind: 'module' as const, id: entry.m.id, label, m: entry.m }];
+            }),
+            ...(notInstalledBySection.get(sec.section as never) ?? []).map(
+                (row): DockEntry => ({
+                    kind: 'catalog' as const,
+                    id: `catalog:${row.entry.id}`,
+                    label: `${t('未安装', 'Not installed')}: ${row.entry.title}`,
+                    entry: row.entry,
+                })
+            ),
+        ],
+    }));
+    const flatEntries = sectionBlocks.flatMap((b) => b.entries);
+    const labelOf = new Map(flatEntries.map((e) => [e.id, e.label]));
+    const dof = applyDof(
+        focus.mode,
+        focus.id,
+        flatEntries.map((e) => e.id)
+    );
+    const iconStyle = (id: string): React.CSSProperties => {
+        const s = dof.get(id);
+        if (!s) return {};
+        // Reduced motion drops blur/scale entirely (spec §2); zero blur
+        // emits no filter term so keyboard mode stays blur-free (a11y).
+        const blurPx = reduced ? 0 : s.blur;
+        const filter = `${blurPx > 0 ? `blur(${blurPx}px) ` : ''}brightness(${reduced ? 1 : s.bright})`;
+        const transform = reduced || s.scale === 1 ? undefined : `scale(${s.scale})`;
+        return {
+            filter,
+            transform,
+            opacity: s.opacity,
+            transition: 'filter 220ms ease, opacity 220ms ease, transform 220ms ease',
+        };
+    };
+
     const openModule = (m: Parameters<NonNullable<Props['onOpen']>>[0]): void => {
         if (onOpen) {
             onOpen(m);
@@ -138,13 +232,85 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
         else console.warn('[focusDock] open refused, no manifest', m.id);
     };
 
-    const readout = activeTab ? activeTab.title : 'Fusion';
+    const measure = (): IconRect[] => {
+        const nav = navRef.current;
+        if (!nav) return [];
+        rectsRef.current = measureIcons(nav);
+        return rectsRef.current;
+    };
+
+    const applyFocus = (id: string | null, nextMode: DockMode): void => {
+        setFocus({ id, mode: id ? nextMode : 'idle' });
+        if (!id) {
+            setBracket(null);
+            return;
+        }
+        const rects = rectsRef.current ?? measure();
+        const hit = rects.find((r) => r.id === id) ?? null;
+        setBracket(hit);
+    };
+
+    const onPointerMove = (e: React.MouseEvent): void => {
+        if (rafRef.current !== null) return;
+        const { clientX, clientY } = e;
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            const rects = rectsRef.current ?? measure();
+            const id = nearestIcon(rects, clientX, clientY);
+            if (id !== focus.id || focus.mode !== 'pointer') applyFocus(id, 'pointer');
+        });
+    };
+
+    const onPointerLeave = (): void => {
+        applyFocus(null, 'idle');
+    };
+
+    const onFocusIn = (e: React.FocusEvent): void => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-dock-icon]');
+        const id = el?.getAttribute('data-dock-icon') ?? null;
+        if (id) applyFocus(id, 'keyboard');
+    };
+
+    const onFocusOut = (e: React.FocusEvent): void => {
+        const next = e.relatedTarget as HTMLElement | null;
+        if (next?.closest('[data-dock-rail]')) return;
+        applyFocus(null, 'idle');
+    };
+
+    // Icons registered during render feed the readout label lookup.
+    const readout = focus.id
+        ? (labelOf.get(focus.id) ?? 'Fusion')
+        : activeTab
+          ? activeTab.title
+          : 'Fusion';
 
     return (
         <aside
             data-dock-rail
             className="fixed left-0 top-0 z-dropdown flex h-screen w-16 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay"
+            onMouseMove={onPointerMove}
+            onMouseLeave={onPointerLeave}
+            onFocus={onFocusIn}
+            onBlur={onFocusOut}
         >
+            {/* Focus bracket overlay: four corner Ls via clip-path, snapping
+                between icons with the motion tokens (spec §2). */}
+            {bracket ? (
+                <div
+                    data-dock-bracket
+                    data-focus-id={bracket.id}
+                    className="pointer-events-none absolute z-10 transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                    style={{
+                        left: Math.max(0, bracket.center.x - bracket.half - 16) - 8 + 0,
+                        top: bracket.center.y - bracket.half - 3,
+                        width: bracket.half * 2 + 8,
+                        height: bracket.half * 2 + 8,
+                        transitionDuration: reduced ? '0ms' : undefined,
+                        background:
+                            'linear-gradient(to right, var(--fs-focus-bracket) 2px, transparent 2px) 0 0 / 8px 8px no-repeat, linear-gradient(to bottom, var(--fs-focus-bracket) 2px, transparent 2px) 0 0 / 8px 8px no-repeat, linear-gradient(to left, var(--fs-focus-bracket) 2px, transparent 2px) 100% 100% / 8px 8px no-repeat, linear-gradient(to top, var(--fs-focus-bracket) 2px, transparent 2px) 100% 100% / 8px 8px no-repeat',
+                    }}
+                />
+            ) : null}
             {/* Zone 1: readout — brand idle, focused/active tab name otherwise. */}
             <div data-dock-readout className="flex h-12 shrink-0 items-center justify-center px-1">
                 <span
@@ -154,73 +320,77 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
                     {readout}
                 </span>
             </div>
-            {/* Zone 2: icon zone — four sections, internal scroll (D4). */}
+            {/* Zone 2: icon zone — four sections, internal scroll (D4).
+                Scroll invalidates the bracket rect cache. */}
             <nav
+                ref={navRef}
+                data-dock-scroll
                 className="dock-scroll min-h-0 flex-1 overflow-y-auto py-1"
                 aria-label={t('模块导航', 'Module navigation')}
+                onScroll={() => {
+                    rectsRef.current = null;
+                }}
             >
-                {sections.map((sec) => (
-                    <div key={sec.section}>
-                        <DockSep section={sec.section} />
-                        {sec.items.map((entry) => {
+                {sectionBlocks.map((block) => (
+                    <div key={block.section}>
+                        <DockSep section={block.section} />
+                        {block.entries.map((entry) => {
                             if (entry.kind === 'group') {
-                                const first = entry.members[0];
-                                if (!first) return null;
-                                const GroupIcon = iconFor(first);
-                                const label = groupTitle(entry, lang);
-                                const groupOffline = groupAllUnreachable(
-                                    entry.members,
-                                    unreachableIds
-                                );
+                                const GroupIcon = iconFor(entry.first);
                                 return (
                                     <button
-                                        key={`group:${entry.id}`}
+                                        key={entry.id}
                                         type="button"
-                                        data-dock-icon={`group:${entry.id}`}
-                                        aria-label={label}
-                                        title={label}
-                                        onClick={() => openModule(first)}
+                                        data-dock-icon={entry.id}
+                                        aria-label={entry.label}
+                                        title={entry.label}
+                                        onClick={() => openModule(entry.first)}
+                                        style={iconStyle(entry.id)}
                                         className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10"
                                     >
                                         <GroupIcon size={20} strokeWidth={1.75} aria-hidden />
-                                        {groupOffline ? (
+                                        {entry.offline ? (
                                             <span className="absolute -bottom-0.5 right-1 h-2 w-2 rounded-full bg-offline" />
                                         ) : null}
                                     </button>
                                 );
                             }
+                            if (entry.kind === 'catalog') {
+                                return (
+                                    <button
+                                        key={entry.id}
+                                        type="button"
+                                        data-dock-icon={entry.id}
+                                        data-dock-catalog
+                                        aria-label={entry.label}
+                                        title={t(
+                                            '未安装 — 查看详情与安装方式',
+                                            'Not installed — view details and install'
+                                        )}
+                                        onClick={() => setCatalogItem(entry.entry)}
+                                        style={iconStyle(entry.id)}
+                                        className="mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
+                                    >
+                                        <Boxes size={20} strokeWidth={1.5} aria-hidden />
+                                    </button>
+                                );
+                            }
                             return (
                                 <DockIcon
-                                    key={entry.m.id}
+                                    key={entry.id}
                                     m={entry.m}
-                                    lang={lang}
+                                    label={entry.label}
                                     unreachableIds={unreachableIds}
                                     notifItems={notifItems}
                                     readIds={readIds}
                                     onOpen={openModule}
+                                    style={iconStyle(entry.id)}
                                 />
                             );
                         })}
-                        {(notInstalledBySection.get(sec.section as never) ?? []).map((row) => (
-                            <button
-                                key={`catalog:${row.entry.id}`}
-                                type="button"
-                                data-dock-icon={`catalog:${row.entry.id}`}
-                                data-dock-catalog
-                                aria-label={`${t('未安装', 'Not installed')}: ${row.entry.title}`}
-                                title={t(
-                                    '未安装 — 查看详情与安装方式',
-                                    'Not installed — view details and install'
-                                )}
-                                onClick={() => setCatalogItem(row.entry)}
-                                className="mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
-                            >
-                                <Boxes size={20} strokeWidth={1.5} aria-hidden />
-                            </button>
-                        ))}
                     </div>
                 ))}
-                {sections.length === 0 ? (
+                {sectionBlocks.length === 0 ? (
                     <div className="px-1 py-2 text-center text-[10px] text-rail-icon">
                         {t('暂无模块', 'No modules')}
                     </div>
@@ -268,25 +438,25 @@ export function FocusDockRail({ onOpen, onLogout }: Props) {
 /** One dock icon: 40px button, module icon, unread bubble, status dot. */
 function DockIcon({
     m,
-    lang,
+    label,
     unreachableIds,
     notifItems,
     readIds,
     onOpen,
+    style,
 }: {
     m: { id: string; icon?: string };
-    lang: 'zh' | 'en';
+    label: string;
     unreachableIds: Set<string>;
     notifItems: { id: string; moduleId: string; kind: string }[];
     readIds: Set<string>;
     onOpen(m: { id: string }): void;
+    style: React.CSSProperties;
 }) {
-    const full = useManifests((s) => s.manifests.find((x) => x.id === m.id));
     const Icon = iconFor(m);
     const unread = unreadCountFor(notifItems, readIds, m.id);
     const status = moduleStatus(m.id, unreachableIds, notifItems, readIds);
     const dot = MODULE_STATUS_DOT[status];
-    const label = lang === 'en' ? (full?.title_en ?? m.id) : (full?.title ?? m.id);
     const tooltip =
         status === 'offline'
             ? t(
@@ -300,6 +470,7 @@ function DockIcon({
             data-dock-icon={m.id}
             aria-label={label}
             title={tooltip}
+            style={style}
             onClick={() => onOpen(m)}
             className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10 hover:text-rail-icon-active"
         >

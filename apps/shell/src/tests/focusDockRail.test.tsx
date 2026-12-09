@@ -69,6 +69,18 @@ async function render(el: React.ReactElement): Promise<string> {
     return html;
 }
 
+// Live variant: keeps the tree mounted for pointer/keyboard interaction.
+async function renderLive(el: React.ReactElement): Promise<HTMLElement> {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(el);
+    for (let i = 0; i < 50 && !host.innerHTML; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+    }
+    return host;
+}
+
 function setup(): void {
     useAuth.setState({
         user: {
@@ -170,5 +182,115 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
         });
         const html2 = await render(<FocusDockRail onLogout={() => {}} />);
         expect(html2).toContain('健康模块');
+    });
+});
+
+describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
+    const origMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+        window.matchMedia = origMatchMedia;
+        document.body.innerHTML = '';
+    });
+
+    function stubIconRects(yById: Record<string, number>): void {
+        document.querySelectorAll<HTMLElement>('[data-dock-icon]').forEach((el) => {
+            const id = el.getAttribute('data-dock-icon') ?? '';
+            const y = yById[id] ?? 0;
+            el.getBoundingClientRect = () =>
+                ({ left: 8, top: y, right: 48, bottom: y + 40, width: 40, height: 40, x: 8, y, toJSON: () => ({}) }) as DOMRect;
+        });
+    }
+
+    async function movePointer(x: number, y: number): Promise<string> {
+        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
+        if (!rail) throw new Error('rail missing');
+        rail.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+        // rAF scheduling in happy-dom is jittery: poll instead of a fixed sleep.
+        let id = '';
+        for (let i = 0; i < 30; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+            const next = document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId ?? '';
+            if (next === id && i > 2) break;
+            id = next;
+        }
+        return id;
+    }
+
+    it('pointer near an icon snaps the bracket to it and brightens it', async () => {
+        setup();
+        const html = await renderLive(<FocusDockRail onLogout={() => {}} />);
+        expect(html).toBeTruthy();
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160, 'fusion-gov': 220 });
+        const focus = await movePointer(20, 170);
+        expect(focus).toBe('fusion-sick');
+        const focused = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
+        expect(focused?.style.filter).toContain('brightness(1.15)');
+        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        expect(sibling?.style.filter).toContain('blur(1.5px)');
+    });
+
+    it('pointer beyond threshold hides the bracket', async () => {
+        setup();
+        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        stubIconRects({ 'fusion-healthy': 100 });
+        const focus = await movePointer(500, 500);
+        expect(focus).toBe('');
+    });
+
+    it('keyboard focus never blurs siblings (a11y mode)', async () => {
+        setup();
+        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        const target = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        // React delegates onFocus via focusin in happy-dom.
+        target?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        for (let i = 0; i < 30 && !document.querySelector('[data-dock-bracket]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
+        expect(sibling?.style.filter ?? '').not.toContain('blur');
+        expect(document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId).toBe('fusion-healthy');
+    });
+
+    it('reduced motion drops blur/scale but keeps the bracket', async () => {
+        window.matchMedia = ((q: string) =>
+            ({ matches: q.includes('prefers-reduced-motion'), media: q, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+        setup();
+        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        await movePointer(20, 170);
+        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        expect(sibling?.style.filter ?? '').not.toContain('blur');
+        expect(sibling?.style.transform ?? '').not.toContain('scale(0.94)');
+        expect(sibling?.style.opacity).toBe('0.55');
+    });
+
+    it('icon-zone scroll invalidates the rect cache (bracket follows remeasured rects)', async () => {
+        setup();
+        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        // scroll shifts the visual positions; rects must be re-measured
+        stubIconRects({ 'fusion-healthy': 300, 'fusion-sick': 360 });
+        const nav = document.querySelector<HTMLElement>('[data-dock-scroll]');
+        nav?.dispatchEvent(new Event('scroll', { bubbles: true }));
+        const focus = await movePointer(20, 370);
+        expect(focus).toBe('fusion-sick');
+    });
+
+    it('readout follows the focused icon name and resets on mouseleave', async () => {
+        setup();
+        await renderLive(<FocusDockRail onLogout={() => {}} />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        await movePointer(20, 110);
+        const readout = document.querySelector<HTMLElement>('[data-dock-readout]');
+        expect(readout?.textContent).toBe('健康模块');
+        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
+        // React implements onMouseLeave via delegated mouseout in happy-dom.
+        rail?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        for (let i = 0; i < 30 && document.querySelector('[data-dock-bracket]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(readout?.textContent).toBe('Fusion');
     });
 });
