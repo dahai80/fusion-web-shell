@@ -20,13 +20,21 @@ export function TabStrip({ onActivate }: Props) {
     const lang = useLang((s) => s.lang);
     if (tabs.length === 0) return null;
     return (
-        <div className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-border bg-bg-elevated">
+        <div
+            data-tab-strip
+            className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-glass px-2 backdrop-blur-xl"
+        >
             {tabs.map((tab) => {
                 const active = tab.id === activeTabId;
                 return (
                     <div
                         key={tab.id}
-                        className={`flex min-w-[120px] max-w-[200px] items-center gap-1 border-r border-border px-2 text-xs ${active ? 'bg-bg text-text-primary' : 'text-text-secondary hover:bg-bg-muted'}`}
+                        data-tab-pill={tab.id}
+                        className={`flex h-7 min-w-[120px] max-w-[200px] shrink-0 items-center gap-1 px-2.5 text-xs ${
+                            active
+                                ? 'rounded-full bg-glass text-text-primary shadow-sm'
+                                : 'rounded-full text-text-secondary hover:bg-bg-muted'
+                        }`}
                     >
                         <button
                             type="button"
