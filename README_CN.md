@@ -62,6 +62,16 @@ Manifest schema v1 扩展字段（全部可选，加载时清洗；网关透传�
 - PRD：`~/fusion/architecture/fusion-union-web-prd-1015.md`
 - 前端统一规范：`~/fusion/architecture/fusion-web-ui-spec-1015.md`
 
+## macOS 景深工具栏（桌面 chrome 一轮）
+
+桌面侧栏已被 macOS 风格的**景深 Dock 窄轨**替换（设计文档：`docs/superpowers/specs/2026-12-09-macos-dock-rail-design.md`）：深翠绿暗底悬浮窄轨，三段式 —— 读数区（品牌/当前标签名）、四分区图标区（core / governance / domain / platform 分隔线、内部滚动、状态点 + 未读气泡 + 未安装目录置灰图标）与底部工具区（通知、主题、语言、登出）。移动端（< md）不渲染该轨道，仍走底部导航 + 抽屉。
+
+- **取景对焦框 + 光学景深** — 指针划过时四角取景框平滑吸附最近图标（rAF 节流、24px 阈值、滚动即失效重测），其余图标同步柔焦模糊/降透明/微缩。键盘聚焦同样是取景框但零模糊（无障碍）；`prefers-reduced-motion` 下去掉模糊/缩放、保留透明度。
+- **Dock flyout** — 指针悬停或键盘聚焦模块/组图标 300ms 后，图标右侧弹出玻璃菜单面板：landmark 分组标题 + dev/prod 层分隔，settings 页不出现；单页模块只有默认路由项，底部「新开实例」开第二个标签（`openTab` `multi`）。移出面板或轨道即收起。
+- **玻璃顶栏** — 原侧栏承载的 admin/ops 入口整体移入顶栏：左 = 新对话 + ⌘K 命令面板按钮；右 = 待审批徽标、应用菜单（10 个 admin/ops 入口，沿用原侧栏逐行 RBAC 门控 + 当前路由高亮 + 软件工厂入口）与用户菜单（设置 / 用户 / 审计 + 用户名 + 登出）。
+- **胶囊标签条** — 激活标签为玻璃胶囊；标签条本体走主题 token 的玻璃底 + 背景模糊（深浅色同路径）。
+- Token：rail 色板（`rail-*`）、`focus-bracket`、玻璃材质与动效（`ease-snap` 160ms / `dur-dof` 220ms）统一在 `@fusion/design-tokens`（新增 `radius-2xl`，不动 `xl`）。GUI 场景见 `e2e/dock_rail_e2e.py`（Playwright，15 个场景，截图不入库）。
+
 ## 开发
 
 需要 Bun >= 1.1。
