@@ -1,9 +1,8 @@
-"""Focus dock rail GUI E2E (macOS dock pass, plan Task 10).
+"""Focus dock rail GUI E2E (magnetic dock pass, spec D9).
 
 Runs against the Vite dev server (:11430, API proxied to the local
-gateway :11432). Scenarios: login, rail render, pointer focus bracket +
-DOF, flyout open/enter, Topbar apps menu, command palette, light theme,
-keyboard walk, H5 viewport. Screenshots land in e2e/artifacts/ (git-ignored);
+gateway :11432). Scenarios: login, rail render, magnetic pull + glow, flyout, Topbar
+menus, command palette, light theme, keyboard a11y, H5 viewport. Screenshots land in e2e/artifacts/ (git-ignored);
 the printed summary is the report artifact.
 
 Usage: python3 e2e/dock_rail_e2e.py [--base http://localhost:11430]
@@ -82,32 +81,38 @@ async def main():
         )
         await page.screenshot(path=str(ART / "01-rail-idle.png"))
 
-        # 3. pointer hover: bracket snap + sibling blur
+        # 3. pointer hover: magnetic displacement + warm halo on the nearest
         icon = page.locator("[data-dock-icon]").nth(2)
         box = await icon.bounding_box()
         await page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        await page.wait_for_timeout(400)
-        bracket = page.locator("[data-dock-bracket]")
-        has_bracket = await bracket.count() > 0
-        focus_id = await bracket.get_attribute("data-focus-id") if has_bracket else None
-        # a non-focused icon should carry a blur filter (DOF)
-        styles = await page.eval_on_selector_all(
-            "[data-dock-icon]", "els => els.map(e => e.style.filter)"
+        await page.wait_for_timeout(500)
+        glow = page.locator("[data-dock-glow]")
+        has_glow = await glow.count() > 0
+        glow_id = await glow.first.get_attribute("data-dock-icon") if has_glow else None
+        displaced = await page.eval_on_selector_all(
+            "[data-dock-icon]",
+            "els => els.filter(e => e.style.transform.includes('translate3d')).length",
         )
-        blurred = [s for s in styles if "blur(1.5px)" in s]
         note(
-            "pointer focus bracket + sibling DOF",
-            has_bracket and len(blurred) >= 1,
-            f"focus={focus_id} blurred={len(blurred)}/{len(styles)}",
+            "magnetic pull + warm glow on nearest",
+            has_glow and displaced >= 1,
+            f"glow={glow_id} displaced={displaced}",
         )
         readout2 = await page.locator("[data-dock-readout]").inner_text()
-        note("readout follows focus", bool(focus_id) and readout2 != readout, f"readout={readout2!r}")
-        await page.screenshot(path=str(ART / "02-hover-bracket-dof.png"))
+        note("readout follows focus", bool(glow_id) and readout2 != readout, f"readout={readout2!r}")
+        await page.screenshot(path=str(ART / "02-hover-magnet-glow.png"))
 
-        # move pointer away: bracket gone
+        # move pointer away: icons spring back to rest
         await page.mouse.move(600, 400)
-        await page.wait_for_timeout(300)
-        note("bracket clears on leave", await page.locator("[data-dock-bracket]").count() == 0)
+        settled = False
+        for _ in range(40):
+            await page.wait_for_timeout(50)
+            settled = await page.evaluate(
+                "[...document.querySelectorAll('[data-dock-icon]')].every(e => e.style.transform === '')"
+            )
+            if settled:
+                break
+        note("icons spring back to rest on leave", settled)
 
         # 4. flyout: dwell on a multi-page or any module icon
         box = await icon.bounding_box()
@@ -185,28 +190,28 @@ async def main():
         )
         note("command palette closes (⌘K again)", palette_gone)
 
-        # 8. keyboard walk: focus first icon via Tab, bracket appears, no blur
-        # deterministic walk: focus the rail's first icon, Tab to the next;
-        # module iframes swallow body-level Tab in this environment
+        # 8. keyboard focus: halo lights without displacement (a11y parity)
+        # deterministic: focus the rail's first icon directly; module iframes
+        # swallow body-level Tab in this environment
         await page.mouse.move(700, 500)
+        await page.wait_for_timeout(400)
         await page.evaluate(
             "document.querySelector('[data-dock-icon]').focus()"
         )
-        await page.wait_for_timeout(300)
-        await page.keyboard.press("Tab")
         await page.wait_for_timeout(400)
         ae = await page.evaluate(
             "() => { const el = document.activeElement; return {dock: el?.getAttribute('data-dock-icon'), label: el?.getAttribute('aria-label'), tag: el?.tagName}; }"
         )
-        kb_bracket = await page.locator("[data-dock-bracket]").count() > 0
-        styles = await page.eval_on_selector_all(
-            "[data-dock-icon]", "els => els.map(e => e.style.filter)"
+        kb_glow = await page.evaluate(
+            "() => { const g = document.querySelector('[data-dock-glow]'); return g ? g.getAttribute('data-dock-icon') : null; }"
         )
-        kb_blur = any("blur(1.5px)" in s for s in styles)
+        kb_transform = await page.evaluate(
+            "() => { const g = document.querySelector('[data-dock-glow]'); return g ? g.style.transform : ''; }"
+        )
         note(
-            "keyboard focus: bracket, no sibling blur",
-            kb_bracket and not kb_blur,
-            f"active={ae} bracket={kb_bracket} blur={kb_blur}",
+            "keyboard focus: halo, no displacement",
+            kb_glow is not None and "translate3d" not in kb_transform,
+            f"active={ae} glow={kb_glow}",
         )
         await page.screenshot(path=str(ART / "07-keyboard-focus.png"))
 

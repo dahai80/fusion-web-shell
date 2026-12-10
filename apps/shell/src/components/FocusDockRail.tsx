@@ -1,5 +1,6 @@
 import { type CatalogEntry, catalogRows, groupedCatalogRows } from '@/lib/catalogTree';
-import { type IconRect, applyDof, measureIcons, nearestIcon } from '@/lib/focusDock';
+import { type IconRect, measureIcons, nearestIcon } from '@/lib/focusDock';
+import { type MagnetOffset, magneticTargets, springStep } from '@/lib/magnetDock';
 import {
     MODULE_STATUS_DOT,
     loadLastSeen,
@@ -33,6 +34,7 @@ import {
     Waves,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DockFlyout, type FlyoutTarget } from './DockFlyout';
 
 /** Gateway configs carry PascalCase lucide icon names (issue #99). */
@@ -82,19 +84,18 @@ function DockSep({ section }: { section: string }) {
     return <div data-dock-sep={section} className="mx-3 my-1.5 border-t border-white/10" />;
 }
 
-type DockMode = 'idle' | 'pointer' | 'keyboard';
-
-interface DockFocus {
-    id: string | null;
-    mode: DockMode;
-}
+/** Magnetic dock parameters (spec D9): snap radius, per-icon displacement
+ *  cap, minimum safe gap, base-follow cap, spring constants. */
+const MAGNET = { radius: 88, cap: 10, minGap: 44 };
+const BASE = { cap: 6, gain: 0.02 };
+const SPRING = { k: 0.16, damp: 0.72 };
 
 /**
- * Focus dock rail (macOS pass, spec §2): deep-emerald floating narrow rail,
- * three zones — readout, icon zone (four fixed sections), utility bottom.
- * Pointer move snaps the focus bracket overlay to the nearest icon and
- * defocuses the rest (blur/dim/shrink); keyboard focus gets the same
- * bracket with zero blur (a11y); prefers-reduced-motion drops blur/scale.
+ * Magnetic dock rail (spec D9): dark glass capsule; icons ease toward the
+ * pointer with a damped spring (radius/cap/min-gap enforced, never
+ * overlapping), the capsule base subtly follows, the nearest icon lights a
+ * warm-orange halo, and the active tab's icon carries the amber fill.
+ * prefers-reduced-motion skips all displacement, keeping glow/fill static.
  */
 export function FocusDockRail({ onOpen }: Props) {
     const manifests = useManifests((s) => s.manifests);
@@ -113,10 +114,24 @@ export function FocusDockRail({ onOpen }: Props) {
     const [catalogItem, setCatalogItem] = useState<CatalogEntry | null>(null);
     const activeTab = tabs.find((tb) => tb.id === activeTabId) ?? null;
     const navRef = useRef<HTMLElement | null>(null);
-    const rafRef = useRef<number | null>(null);
+    const asideRef = useRef<HTMLElement | null>(null);
     const rectsRef = useRef<IconRect[] | null>(null);
-    const [focus, setFocus] = useState<DockFocus>({ id: null, mode: 'idle' });
-    const [bracket, setBracket] = useState<IconRect | null>(null);
+    const elsRef = useRef<Map<string, HTMLElement>>(new Map());
+    const offsetsRef = useRef<Map<string, { x: number; y: number; vx: number; vy: number }>>(
+        new Map()
+    );
+    const baseRef = useRef({ y: 0, vy: 0 });
+    const pointerRef = useRef({ cx: 0, cy: 0, localY: 0, active: false });
+    const loopRef = useRef<number | null>(null);
+    // Stable portal host for the flyout (kept outside the rail so the panel
+    // paints above the content column and is unaffected by the base-follow
+    // transform, which would make the aside a containing block).
+    const portalHostRef = useRef<HTMLDivElement | null>(null);
+    if (!portalHostRef.current && typeof document !== 'undefined') {
+        portalHostRef.current = document.createElement('div');
+        document.body.appendChild(portalHostRef.current);
+    }
+    const [glowId, setGlowId] = useState<string | null>(null);
     const [reduced, setReduced] = useState(
         () =>
             typeof window !== 'undefined' &&
@@ -127,11 +142,19 @@ export function FocusDockRail({ onOpen }: Props) {
         void loadCatalog();
     }, [loadCatalog]);
 
+    // Remove the portal host (and any panel React's commit left behind) on
+    // unmount; also clear it whenever the flyout closes.
+    useEffect(() => {
+        return () => {
+            portalHostRef.current?.remove();
+            portalHostRef.current = null;
+        };
+    }, []);
+
     useEffect(() => {
         const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
         const sync = () => {
             setReduced(mq.matches);
-            console.log('[focusDock] reduced motion', mq.matches);
         };
         mq.addEventListener?.('change', sync);
         return () => mq.removeEventListener?.('change', sync);
@@ -197,26 +220,9 @@ export function FocusDockRail({ onOpen }: Props) {
     }));
     const flatEntries = sectionBlocks.flatMap((b) => b.entries);
     const labelOf = new Map(flatEntries.map((e) => [e.id, e.label]));
-    const dof = applyDof(
-        focus.mode,
-        focus.id,
-        flatEntries.map((e) => e.id)
-    );
-    const iconStyle = (id: string): React.CSSProperties => {
-        const s = dof.get(id);
-        if (!s) return {};
-        // Reduced motion drops blur/scale entirely (spec §2); zero blur
-        // emits no filter term so keyboard mode stays blur-free (a11y).
-        const blurPx = reduced ? 0 : s.blur;
-        const filter = `${blurPx > 0 ? `blur(${blurPx}px) ` : ''}brightness(${reduced ? 1 : s.bright})`;
-        const transform = reduced || s.scale === 1 ? undefined : `scale(${s.scale})`;
-        return {
-            filter,
-            transform,
-            opacity: s.opacity,
-            transition: 'filter 220ms ease, opacity 220ms ease, transform 220ms ease',
-        };
-    };
+    // Amber fill follows the active tab's module (spec D9): the direct icon
+    // or the group whose member is active.
+    const filledId = activeTab?.manifestId ?? null;
 
     const openModule = (m: Parameters<NonNullable<Props['onOpen']>>[0]): void => {
         if (onOpen) {
@@ -232,40 +238,109 @@ export function FocusDockRail({ onOpen }: Props) {
         const nav = navRef.current;
         if (!nav) return [];
         rectsRef.current = measureIcons(nav);
+        elsRef.current = new Map();
+        nav.querySelectorAll<HTMLElement>('[data-dock-icon]').forEach((el) => {
+            const id = el.getAttribute('data-dock-icon');
+            if (id) elsRef.current.set(id, el);
+        });
         return rectsRef.current;
     };
 
-    const applyFocus = (id: string | null, nextMode: DockMode): void => {
-        setFocus({ id, mode: id ? nextMode : 'idle' });
-        if (!id) {
-            setBracket(null);
-            return;
+    // Magnetic engine (spec D9): a rAF loop springs icon offsets toward the
+    // pointer-derived targets (or back to rest) and writes transforms
+    // straight to the DOM — setState never runs per frame. The loop self-
+    // stops once settled and restarts on the next pointer/scroll event, so
+    // a leave-then-frame race cannot stick a displacement (the loop re-reads
+    // pointer state every frame).
+    const settled = (): boolean => {
+        for (const o of offsetsRef.current.values()) {
+            if (Math.abs(o.vx) > 0.02 || Math.abs(o.vy) > 0.02) return false;
         }
-        const rects = rectsRef.current ?? measure();
-        const hit = rects.find((r) => r.id === id) ?? null;
-        setBracket(hit);
+        return Math.abs(baseRef.current.vy) <= 0.02;
     };
 
+    const tick = (): void => {
+        loopRef.current = null;
+        if (reduced) return;
+        const rects = rectsRef.current ?? measure();
+        const targets = pointerRef.current.active
+            ? magneticTargets(
+                  rects.map((r) => ({ id: r.id, x: r.center.x, y: r.center.y })),
+                  pointerRef.current.cx,
+                  pointerRef.current.cy,
+                  MAGNET
+              )
+            : new Map<string, MagnetOffset>(rects.map((r) => [r.id, { dx: 0, dy: 0 }]));
+        for (const r of rects) {
+            const cur = offsetsRef.current.get(r.id) ?? { x: 0, y: 0, vx: 0, vy: 0 };
+            const tg = targets.get(r.id) ?? { dx: 0, dy: 0 };
+            const sx = springStep(cur.x, cur.vx, tg.dx, SPRING.k, SPRING.damp);
+            const sy = springStep(cur.y, cur.vy, tg.dy, SPRING.k, SPRING.damp);
+            offsetsRef.current.set(r.id, { x: sx.pos, y: sy.pos, vx: sx.vel, vy: sy.vel });
+            const el = elsRef.current.get(r.id);
+            if (el) {
+                el.style.transform =
+                    Math.abs(sx.pos) < 0.05 && Math.abs(sy.pos) < 0.05
+                        ? ''
+                        : `translate3d(${sx.pos.toFixed(2)}px, ${sy.pos.toFixed(2)}px, 0)`;
+            }
+        }
+        // Base follow: the capsule eases a few px toward the pointer.
+        const railH = asideRef.current?.getBoundingClientRect().height ?? 0;
+        const baseTarget = pointerRef.current.active
+            ? Math.max(
+                  -BASE.cap,
+                  Math.min(BASE.cap, (pointerRef.current.localY - railH / 2) * BASE.gain)
+              )
+            : 0;
+        const bs = springStep(
+            baseRef.current.y,
+            baseRef.current.vy,
+            baseTarget,
+            SPRING.k,
+            SPRING.damp
+        );
+        baseRef.current = { y: bs.pos, vy: bs.vel };
+        if (asideRef.current) {
+            asideRef.current.style.transform =
+                Math.abs(bs.pos) < 0.05 ? '' : `translate3d(0, ${bs.pos.toFixed(2)}px, 0)`;
+        }
+        if (!settled()) {
+            startLoop();
+        } else if (!pointerRef.current.active) {
+            // At rest with no pointer: snap the sub-pixel residual to exact
+            // zero so transforms clear instead of lingering at 0.04px.
+            for (const r of rects) {
+                offsetsRef.current.set(r.id, { x: 0, y: 0, vx: 0, vy: 0 });
+                const el = elsRef.current.get(r.id);
+                if (el) el.style.transform = '';
+            }
+            baseRef.current = { y: 0, vy: 0 };
+            if (asideRef.current) asideRef.current.style.transform = '';
+        }
+    };
+
+    function startLoop(): void {
+        if (loopRef.current === null) loopRef.current = requestAnimationFrame(tick);
+    }
+
     const onPointerMove = (e: React.MouseEvent): void => {
-        if (rafRef.current !== null) return;
-        const { clientX, clientY } = e;
-        rafRef.current = requestAnimationFrame(() => {
-            rafRef.current = null;
-            const rects = rectsRef.current ?? measure();
-            const id = nearestIcon(rects, clientX, clientY);
-            if (id !== focus.id || focus.mode !== 'pointer') applyFocus(id, 'pointer');
-        });
+        const rect = asideRef.current?.getBoundingClientRect();
+        pointerRef.current = {
+            cx: e.clientX,
+            cy: e.clientY,
+            localY: e.clientY - (rect?.top ?? 0),
+            active: true,
+        };
+        const rects = rectsRef.current ?? measure();
+        setGlowId(nearestIcon(rects, e.clientX, e.clientY, MAGNET.radius));
+        startLoop();
     };
 
     const onPointerLeave = (): void => {
-        // Cancel a pending pointer rAF first: a frame scheduled before the
-        // pointer exited would otherwise re-apply focus from a stale
-        // coordinate and leave the bracket stuck outside the rail.
-        if (rafRef.current !== null) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-        }
-        applyFocus(null, 'idle');
+        pointerRef.current.active = false;
+        setGlowId(null);
+        startLoop();
     };
 
     // Flyout (D2): 300ms dwell on a module/group icon opens the glass menu
@@ -276,11 +351,11 @@ export function FocusDockRail({ onOpen }: Props) {
     } | null>(null);
     const hoverTimer = useRef<number | null>(null);
     const leaveTimer = useRef<number | null>(null);
-    // Unmount cleanup: pending rAF/dwell timers must not fire after the rail
-    // is torn down (logout / Main unmount).
+    // Unmount cleanup: pending spring frames/dwell timers must not fire after
+    // the rail is torn down (logout / Main unmount).
     useEffect(
         () => () => {
-            if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+            if (loopRef.current !== null) cancelAnimationFrame(loopRef.current);
             if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
             if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
         },
@@ -310,7 +385,6 @@ export function FocusDockRail({ onOpen }: Props) {
             hoverTimer.current = null;
             const r = el.getBoundingClientRect();
             setFlyout({ anchorRect: { top: r.top, right: r.right }, target });
-            console.log('[focusDock] flyout open', target.kind);
         }, 300);
     };
     // Pointer crossing the rail edge on the way to the flyout must not kill
@@ -335,7 +409,8 @@ export function FocusDockRail({ onOpen }: Props) {
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-dock-icon]');
         const id = el?.getAttribute('data-dock-icon') ?? null;
         if (id) {
-            applyFocus(id, 'keyboard');
+            // Keyboard parity (a11y): the halo lights without displacement.
+            setGlowId(id);
             const entry = flatEntries.find((en) => en.id === id);
             const target = entry ? flyoutTargetOf(entry) : null;
             if (target && el) onIconHover(target, el);
@@ -344,12 +419,21 @@ export function FocusDockRail({ onOpen }: Props) {
 
     const onFocusOut = (e: React.FocusEvent): void => {
         const next = e.relatedTarget as HTMLElement | null;
-        if (next?.closest('[data-dock-rail]')) return;
-        applyFocus(null, 'idle');
+        // The flyout portals to body: focus moving into it must not close it.
+        if (next?.closest('[data-dock-rail], [data-dock-flyout]')) return;
+        setGlowId(null);
         clearHover();
         // A keyboard-opened flyout must not linger once focus leaves the rail.
         closeFlyout();
     };
+
+    // When the flyout closes, clear the portal host: React's commit may
+    // leave the portaled node behind in some environments (happy-dom).
+    useEffect(() => {
+        if (!flyout && portalHostRef.current && portalHostRef.current.childElementCount > 0) {
+            portalHostRef.current.innerHTML = '';
+        }
+    }, [flyout]);
 
     // Escape closes the flyout from anywhere; resize invalidates the icon
     // rect cache so the bracket re-measures on the next pointer event (D4).
@@ -379,16 +463,34 @@ export function FocusDockRail({ onOpen }: Props) {
     }, []);
 
     // Icons registered during render feed the readout label lookup.
-    const readout = focus.id
-        ? (labelOf.get(focus.id) ?? 'Fusion')
+    const readout = glowId
+        ? (labelOf.get(glowId) ?? 'Fusion')
         : activeTab
           ? activeTab.title
           : 'Fusion';
 
+    // Glow/amber visual per icon (spec D9): one warm halo on the nearest
+    // icon, amber fill on the active tab's icon. Displacement is owned by
+    // the spring loop, never by these styles.
+    const visualOf = (
+        id: string
+    ): { style: React.CSSProperties; glow: boolean; amber: boolean } => {
+        const glow = glowId === id;
+        const amber = filledId !== null && id === filledId;
+        const style: React.CSSProperties = {};
+        if (glow) style.boxShadow = '0 0 14px 2px var(--fs-magnet-glow)';
+        if (amber) {
+            style.backgroundColor = 'var(--fs-rail-amber)';
+            style.borderColor = 'var(--fs-rail-amber)';
+        }
+        return { style, glow, amber };
+    };
+
     return (
         <aside
+            ref={asideRef}
             data-dock-rail
-            className="hidden h-screen w-16 shrink-0 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay md:flex"
+            className="hidden h-[calc(100%-1rem)] w-16 shrink-0 flex-col rounded-full border border-white/5 bg-rail-bg shadow-overlay my-2 ml-2 md:flex"
             onMouseMove={onPointerMove}
             onMouseLeave={() => {
                 onPointerLeave();
@@ -397,24 +499,6 @@ export function FocusDockRail({ onOpen }: Props) {
             onFocus={onFocusIn}
             onBlur={onFocusOut}
         >
-            {/* Focus bracket overlay: four corner Ls via clip-path, snapping
-                between icons with the motion tokens (spec §2). */}
-            {bracket ? (
-                <div
-                    data-dock-bracket
-                    data-focus-id={bracket.id}
-                    className="pointer-events-none absolute z-10 transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                    style={{
-                        left: Math.max(0, bracket.center.x - bracket.half - 16) - 8 + 0,
-                        top: bracket.center.y - bracket.half - 3,
-                        width: bracket.half * 2 + 8,
-                        height: bracket.half * 2 + 8,
-                        transitionDuration: reduced ? '0ms' : undefined,
-                        background:
-                            'linear-gradient(to right, var(--fs-focus-bracket) 2px, transparent 2px) 0 0 / 8px 8px no-repeat, linear-gradient(to bottom, var(--fs-focus-bracket) 2px, transparent 2px) 0 0 / 8px 8px no-repeat, linear-gradient(to left, var(--fs-focus-bracket) 2px, transparent 2px) 100% 100% / 8px 8px no-repeat, linear-gradient(to top, var(--fs-focus-bracket) 2px, transparent 2px) 100% 100% / 8px 8px no-repeat',
-                    }}
-                />
-            ) : null}
             {/* Zone 1: readout — brand idle, focused/active tab name otherwise. */}
             <div data-dock-readout className="flex h-12 shrink-0 items-center justify-center px-1">
                 <span
@@ -425,7 +509,7 @@ export function FocusDockRail({ onOpen }: Props) {
                 </span>
             </div>
             {/* Zone 2: icon zone — four sections, internal scroll (D4).
-                Scroll invalidates the bracket rect cache. */}
+                Scroll invalidates the rect cache and the stale halo. */}
             <nav
                 ref={navRef}
                 data-dock-scroll
@@ -434,10 +518,8 @@ export function FocusDockRail({ onOpen }: Props) {
                 onScroll={() => {
                     rectsRef.current = null;
                     closeFlyout();
-                    // Pointer bracket would sit at pre-scroll coordinates
-                    // until the next mousemove; drop it (keyboard bracket
-                    // stays: the focused element is unchanged).
-                    if (focus.mode === 'pointer') applyFocus(null, 'idle');
+                    setGlowId(null);
+                    startLoop();
                 }}
             >
                 {sectionBlocks.map((block) => (
@@ -446,19 +528,33 @@ export function FocusDockRail({ onOpen }: Props) {
                         {block.entries.map((entry) => {
                             if (entry.kind === 'group') {
                                 const GroupIcon = iconFor(entry.first);
+                                const v = visualOf(entry.id);
+                                const amber =
+                                    v.amber ||
+                                    (filledId !== null &&
+                                        entry.members.some((mm) => mm.id === filledId));
+                                const style: React.CSSProperties = amber
+                                    ? {
+                                          ...v.style,
+                                          backgroundColor: 'var(--fs-rail-amber)',
+                                          borderColor: 'var(--fs-rail-amber)',
+                                      }
+                                    : v.style;
                                 return (
                                     <button
                                         key={entry.id}
                                         type="button"
                                         data-dock-icon={entry.id}
+                                        data-dock-glow={v.glow ? 'true' : undefined}
+                                        data-dock-amber={amber ? 'true' : undefined}
                                         aria-label={entry.label}
                                         title={entry.label}
                                         onClick={() => openModule(entry.first)}
                                         onMouseEnter={(e) =>
                                             onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
                                         }
-                                        style={iconStyle(entry.id)}
-                                        className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10"
+                                        style={style}
+                                        className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-[box-shadow,background-color] duration-150 hover:bg-white/10"
                                     >
                                         <GroupIcon size={20} strokeWidth={1.75} aria-hidden />
                                         {entry.offline ? (
@@ -480,7 +576,7 @@ export function FocusDockRail({ onOpen }: Props) {
                                             'Not installed — view details and install'
                                         )}
                                         onClick={() => setCatalogItem(entry.entry)}
-                                        style={iconStyle(entry.id)}
+                                        style={visualOf(entry.id).style}
                                         className="mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
                                     >
                                         <Boxes size={20} strokeWidth={1.5} aria-hidden />
@@ -496,7 +592,8 @@ export function FocusDockRail({ onOpen }: Props) {
                                     notifItems={notifItems}
                                     readIds={readIds}
                                     onOpen={openModule}
-                                    style={iconStyle(entry.id)}
+                                    glow={glowId === entry.id}
+                                    amber={filledId === entry.id}
                                     onHoverEnter={(e) =>
                                         onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
                                     }
@@ -512,39 +609,42 @@ export function FocusDockRail({ onOpen }: Props) {
                     </div>
                 ) : null}
             </nav>
-            {flyout ? (
-                <DockFlyout
-                    key={
-                        flyout.target.kind === 'module'
-                            ? `m:${flyout.target.m.id}`
-                            : `g:${flyout.target.id}`
-                    }
-                    anchorRect={flyout.anchorRect}
-                    target={flyout.target}
-                    onOpenPage={(m, page) => {
-                        closeFlyout();
-                        const pageTitle =
-                            lang === 'en' && page.title_en ? page.title_en : page.title;
-                        if (onOpen) onOpen(m, page.route, pageTitle);
-                        else openTab(m, { route: page.route, pageTitle });
-                    }}
-                    onOpenModule={(m) => {
-                        closeFlyout();
-                        openModule(m);
-                    }}
-                    onOpenNewInstance={(m) => {
-                        closeFlyout();
-                        openTab(m, { multi: true });
-                    }}
-                    onHoverResume={() => {
-                        if (leaveTimer.current !== null) {
-                            clearTimeout(leaveTimer.current);
-                            leaveTimer.current = null;
-                        }
-                    }}
-                    onClose={closeFlyout}
-                />
-            ) : null}
+            {flyout
+                ? createPortal(
+                      <DockFlyout
+                          key={
+                              flyout.target.kind === 'module'
+                                  ? `m:${flyout.target.m.id}`
+                                  : `g:${flyout.target.id}`
+                          }
+                          anchorRect={flyout.anchorRect}
+                          target={flyout.target}
+                          onOpenPage={(m, page) => {
+                              closeFlyout();
+                              const pageTitle =
+                                  lang === 'en' && page.title_en ? page.title_en : page.title;
+                              if (onOpen) onOpen(m, page.route, pageTitle);
+                              else openTab(m, { route: page.route, pageTitle });
+                          }}
+                          onOpenModule={(m) => {
+                              closeFlyout();
+                              openModule(m);
+                          }}
+                          onOpenNewInstance={(m) => {
+                              closeFlyout();
+                              openTab(m, { multi: true });
+                          }}
+                          onHoverResume={() => {
+                              if (leaveTimer.current !== null) {
+                                  clearTimeout(leaveTimer.current);
+                                  leaveTimer.current = null;
+                              }
+                          }}
+                          onClose={closeFlyout}
+                      />,
+                      portalHostRef.current ?? document.body
+                  )
+                : null}
             {catalogItem ? (
                 <DockCatalogDialog entry={catalogItem} onClose={() => setCatalogItem(null)} />
             ) : null}
@@ -560,7 +660,8 @@ function DockIcon({
     notifItems,
     readIds,
     onOpen,
-    style,
+    glow,
+    amber,
     onHoverEnter,
     onHoverLeave,
 }: {
@@ -570,7 +671,8 @@ function DockIcon({
     notifItems: { id: string; moduleId: string; kind: string }[];
     readIds: Set<string>;
     onOpen(m: { id: string }): void;
-    style: React.CSSProperties;
+    glow: boolean;
+    amber: boolean;
     onHoverEnter?(e: React.MouseEvent<HTMLButtonElement>): void;
     onHoverLeave?(): void;
 }) {
@@ -585,17 +687,25 @@ function DockIcon({
                   offlineTooltip(loadLastSeen()[m.id], Date.now()).en
               )
             : label;
+    const style: React.CSSProperties = {};
+    if (glow) style.boxShadow = '0 0 14px 2px var(--fs-magnet-glow)';
+    if (amber) {
+        style.backgroundColor = 'var(--fs-rail-amber)';
+        style.borderColor = 'var(--fs-rail-amber)';
+    }
     return (
         <button
             type="button"
             data-dock-icon={m.id}
+            data-dock-glow={glow ? 'true' : undefined}
+            data-dock-amber={amber ? 'true' : undefined}
             aria-label={label}
             title={tooltip}
             style={style}
             onClick={() => onOpen(m)}
             onMouseEnter={onHoverEnter}
             onMouseLeave={onHoverLeave}
-            className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon hover:bg-white/10 hover:text-rail-icon-active"
+            className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-[box-shadow,background-color] duration-150 hover:bg-white/10 hover:text-rail-icon-active"
         >
             <Icon size={20} strokeWidth={1.75} aria-hidden />
             {unread > 0 ? (

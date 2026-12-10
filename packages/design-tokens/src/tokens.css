@@ -24,6 +24,8 @@
     --fs-rail-icon-active: #e8fff4;
     --fs-rail-text: #cfe8db;
     --fs-focus-bracket: #34d399;
+    --fs-rail-amber: #f59e0b;
+    --fs-magnet-glow: rgb(255 159 10 / 0.55);
     --fs-glass-bg: rgb(19 23 34 / 0.72);
     --fs-glass-border: rgb(255 255 255 / 0.08);
     --fs-ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -69,6 +71,8 @@ html.light {
     --fs-rail-icon-active: #e8fff4;
     --fs-rail-text: #cfe8db;
     --fs-focus-bracket: #34d399;
+    --fs-rail-amber: #f59e0b;
+    --fs-magnet-glow: rgb(255 159 10 / 0.55);
     --fs-glass-bg: rgb(255 255 255 / 0.72);
     --fs-glass-border: rgb(255 255 255 / 0.08);
     --fs-font-serif: ui-serif, Georgia, "Songti SC", "Noto Serif SC", serif;

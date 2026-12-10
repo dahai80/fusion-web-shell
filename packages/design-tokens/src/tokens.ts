@@ -27,6 +27,8 @@ export interface Palette {
     railIconActive: string;
     railText: string;
     focusBracket: string;
+    /** Magnetic dock (spec D9): amber fill for the active tab's icon. */
+    railAmber: string;
 }
 
 export const palette: { dark: Palette; light: Palette } = {
@@ -52,6 +54,7 @@ export const palette: { dark: Palette; light: Palette } = {
         railIconActive: '#e8fff4',
         railText: '#cfe8db',
         focusBracket: '#34d399',
+        railAmber: '#f59e0b',
     },
     light: {
         bg: '#f5f6f8',
@@ -75,6 +78,7 @@ export const palette: { dark: Palette; light: Palette } = {
         railIconActive: '#e8fff4',
         railText: '#cfe8db',
         focusBracket: '#34d399',
+        railAmber: '#f59e0b',
     },
 };
 
@@ -105,6 +109,8 @@ export const materials = {
     glassDark: 'rgb(19 23 34 / 0.72)',
     glassLight: 'rgb(255 255 255 / 0.72)',
     glassBorder: 'rgb(255 255 255 / 0.08)',
+    /** Magnetic dock (spec D9): warm-orange halo on the nearest icon. */
+    magnetGlow: 'rgb(255 159 10 / 0.55)',
 } as const;
 
 /** Motion tokens (macOS pass): focus-bracket snap and depth-of-field fades. */

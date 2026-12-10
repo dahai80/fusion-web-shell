@@ -187,7 +187,7 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
     });
 });
 
-describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
+describe('FocusDockRail magnetic dock (spec D9)', () => {
     const origMatchMedia = window.matchMedia;
 
     afterEach(() => {
@@ -196,9 +196,13 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
     });
 
     function stubIconRects(yById: Record<string, number>): void {
+        // Icons missing from the map get a sequential 60px pitch: clumping
+        // them at 0 would trip the min-gap safety cascade (spec D9).
+        let fallback = 100;
         document.querySelectorAll<HTMLElement>('[data-dock-icon]').forEach((el) => {
             const id = el.getAttribute('data-dock-icon') ?? '';
-            const y = yById[id] ?? 0;
+            const y = yById[id] ?? fallback;
+            fallback += 60;
             el.getBoundingClientRect = () =>
                 ({
                     left: 8,
@@ -218,57 +222,91 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
         const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
         if (!rail) throw new Error('rail missing');
         rail.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
-        // rAF scheduling in happy-dom is jittery: poll instead of a fixed sleep.
+        // spring + rAF in happy-dom are jittery: poll instead of a fixed sleep
         let id = '';
         for (let i = 0; i < 30; i++) {
             await new Promise((r) => setTimeout(r, 10));
             const next =
-                document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId ?? '';
+                document
+                    .querySelector<HTMLElement>('[data-dock-glow]')
+                    ?.getAttribute('data-dock-icon') ?? '';
             if (next === id && i > 2) break;
             id = next;
         }
         return id;
     }
 
-    it('pointer near an icon snaps the bracket to it and brightens it', async () => {
-        setup();
-        const html = await renderLive(<FocusDockRail />);
-        expect(html).toBeTruthy();
-        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160, 'fusion-gov': 220 });
-        const focus = await movePointer(20, 170);
-        expect(focus).toBe('fusion-sick');
-        const focused = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
-        expect(focused?.style.filter).toContain('brightness(1.15)');
-        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
-        expect(sibling?.style.filter).toContain('blur(1.5px)');
-    });
-
-    it('pointer beyond threshold hides the bracket', async () => {
-        setup();
-        await renderLive(<FocusDockRail />);
-        stubIconRects({ 'fusion-healthy': 100 });
-        const focus = await movePointer(500, 500);
-        expect(focus).toBe('');
-    });
-
-    it('keyboard focus never blurs siblings (a11y mode)', async () => {
+    it('pointer proximity displaces icons toward the pointer (capped)', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
-        const target = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
-        // React delegates onFocus via focusin in happy-dom.
-        target?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-        for (let i = 0; i < 30 && !document.querySelector('[data-dock-bracket]'); i++) {
-            await new Promise((r) => setTimeout(r, 10));
-        }
-        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
-        expect(sibling?.style.filter ?? '').not.toContain('blur');
-        expect(document.querySelector<HTMLElement>('[data-dock-bracket]')?.dataset.focusId).toBe(
-            'fusion-healthy'
-        );
+        await movePointer(28, 170);
+        // radius 88 with a 60px center pitch: both icons feel some pull;
+        // the nearer one must sit at its capped target, the farther one
+        // must pull strictly less (falloff), and neither may exceed cap.
+        const near = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
+        const far = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        const dyOf = (el: HTMLElement | null): number => {
+            const m = /translate3d\([-.\d]+px,\s*([-\d.]+)px/.exec(el?.style.transform ?? '');
+            return m ? Math.abs(Number(m[1])) : 0;
+        };
+        expect(dyOf(near)).toBeGreaterThan(0);
+        expect(dyOf(near)).toBeLessThanOrEqual(10.5);
+        expect(dyOf(far)).toBeLessThan(dyOf(near));
+        expect(dyOf(far)).toBeLessThanOrEqual(10.5);
     });
 
-    it('reduced motion drops blur/scale but keeps the bracket', async () => {
+    it('icons spring back to rest after the pointer leaves', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        await movePointer(28, 170);
+        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
+        rail?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        let settled = false;
+        for (let i = 0; i < 60 && !settled; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+            settled = [...document.querySelectorAll<HTMLElement>('[data-dock-icon]')].every(
+                (el) => el.style.transform === ''
+            );
+        }
+        expect(settled).toBe(true);
+    });
+
+    it('pointer beyond the snap radius: no displacement, no glow', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100 });
+        await movePointer(500, 500);
+        expect(document.querySelector('[data-dock-glow]')).toBeNull();
+        const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        expect(icon?.style.transform ?? '').not.toContain('translate3d');
+    });
+
+    it('exactly one icon carries the warm glow: the nearest in radius', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        const glowId = await movePointer(28, 170);
+        expect(glowId).toBe('fusion-sick');
+        const glow = document.querySelector<HTMLElement>('[data-dock-glow]');
+        expect(glow?.style.boxShadow).toContain('var(--fs-magnet-glow)');
+    });
+
+    it('keyboard focus lights the glow without displacement (a11y)', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
+        const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        icon?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        for (let i = 0; i < 30 && !document.querySelector('[data-dock-glow]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(icon?.hasAttribute('data-dock-glow')).toBe(true);
+        expect(icon?.style.transform ?? '').not.toContain('translate3d');
+    });
+
+    it('reduced motion: glow stays, displacement never starts', async () => {
         window.matchMedia = ((q: string) => ({
             matches: q.includes('prefers-reduced-motion'),
             media: q,
@@ -282,76 +320,68 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
-        await movePointer(20, 170);
-        const sibling = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
-        expect(sibling?.style.filter ?? '').not.toContain('blur');
-        expect(sibling?.style.transform ?? '').not.toContain('scale(0.94)');
-        expect(sibling?.style.opacity).toBe('0.55');
+        await movePointer(28, 170);
+        const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
+        expect(icon?.hasAttribute('data-dock-glow')).toBe(true);
+        expect(icon?.style.transform ?? '').not.toContain('translate3d');
     });
 
-    it('icon-zone scroll invalidates the rect cache (bracket follows remeasured rects)', async () => {
+    it('active tab icon carries the amber fill and it follows activation', async () => {
+        setup();
+        useTabs.setState({
+            tabs: [
+                {
+                    id: 'tab1',
+                    manifestId: 'fusion-gov',
+                    title: '治理模块',
+                    status: 'active',
+                    seq: 1,
+                    src: null,
+                    hasActiveTask: false,
+                },
+            ],
+            activeTabId: 'tab1',
+        });
+        const html = await render(<FocusDockRail />);
+        expect(html).toMatch(
+            /data-dock-amber="true"[^>]*data-dock-icon="fusion-gov"|data-dock-icon="fusion-gov"[^>]*data-dock-amber="true"/
+        );
+        useTabs.setState({
+            tabs: [
+                {
+                    id: 'tab2',
+                    manifestId: 'fusion-healthy',
+                    title: '健康模块',
+                    status: 'active',
+                    seq: 2,
+                    src: null,
+                    hasActiveTask: false,
+                },
+            ],
+            activeTabId: 'tab2',
+        });
+        const html2 = await render(<FocusDockRail />);
+        expect(html2).not.toContain('data-dock-amber="true" data-dock-icon="fusion-gov"');
+        expect(html2).toMatch(/data-dock-icon="fusion-healthy"[^>]*data-dock-amber="true"/);
+    });
+
+    it('icon-zone scroll re-measures rects so the magnet follows new positions', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
-        // scroll shifts the visual positions; rects must be re-measured
         stubIconRects({ 'fusion-healthy': 300, 'fusion-sick': 360 });
         const nav = document.querySelector<HTMLElement>('[data-dock-scroll]');
         nav?.dispatchEvent(new Event('scroll', { bubbles: true }));
-        const focus = await movePointer(20, 370);
-        expect(focus).toBe('fusion-sick');
+        const glowId = await movePointer(28, 370);
+        expect(glowId).toBe('fusion-sick');
     });
 
-    it('readout follows the focused icon name and resets on mouseleave', async () => {
-        setup();
-        await renderLive(<FocusDockRail />);
-        stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
-        await movePointer(20, 110);
-        const readout = document.querySelector<HTMLElement>('[data-dock-readout]');
-        expect(readout?.textContent).toBe('健康模块');
-        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
-        // React implements onMouseLeave via delegated mouseout in happy-dom.
-        rail?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-        for (let i = 0; i < 30 && document.querySelector('[data-dock-bracket]'); i++) {
-            await new Promise((r) => setTimeout(r, 10));
-        }
-        expect(readout?.textContent).toBe('Fusion');
-    });
-
-    it('rail is an in-flow flex child, not a fixed overlay over content', async () => {
+    it('rail renders as a dark capsule (rounded pill, in-flow)', async () => {
         setup();
         const html = await render(<FocusDockRail />);
+        expect(html).toContain('rounded-full');
         expect(html).not.toContain('fixed left-0');
         expect(html).toContain('shrink-0');
-    });
-
-    it('pointer leave cancels a pending rAF (no stuck bracket)', async () => {
-        setup();
-        await renderLive(<FocusDockRail />);
-        stubIconRects({ 'fusion-healthy': 100 });
-        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
-        if (!rail) throw new Error('rail missing');
-        rail.dispatchEvent(
-            new MouseEvent('mousemove', { clientX: 20, clientY: 120, bubbles: true })
-        );
-        rail.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-        for (let i = 0; i < 30; i++) {
-            await new Promise((r) => setTimeout(r, 10));
-        }
-        expect(document.querySelector('[data-dock-bracket]')).toBeNull();
-    });
-
-    it('icon-zone scroll clears the stale pointer bracket', async () => {
-        setup();
-        await renderLive(<FocusDockRail />);
-        stubIconRects({ 'fusion-healthy': 100 });
-        await movePointer(20, 120);
-        expect(document.querySelector('[data-dock-bracket]')).not.toBeNull();
-        const nav = document.querySelector<HTMLElement>('[data-dock-scroll]');
-        nav?.dispatchEvent(new Event('scroll', { bubbles: true }));
-        for (let i = 0; i < 30 && document.querySelector('[data-dock-bracket]'); i++) {
-            await new Promise((r) => setTimeout(r, 10));
-        }
-        expect(document.querySelector('[data-dock-bracket]')).toBeNull();
     });
 
     it('keyboard-opened flyout closes on focus-out and Escape', async () => {
@@ -366,7 +396,6 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
             opened = document.querySelector('[data-dock-flyout]') !== null;
         }
         expect(opened).toBe(true);
-        // focus moves outside the rail: the flyout must not linger
         const outside = document.createElement('button');
         document.body.appendChild(outside);
         const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
@@ -375,7 +404,6 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
             await new Promise((r) => setTimeout(r, 10));
         }
         expect(document.querySelector('[data-dock-flyout]')).toBeNull();
-        // Escape closes a keyboard-opened flyout too
         icon?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
         opened = false;
         for (let i = 0; i < 50 && !opened; i++) {

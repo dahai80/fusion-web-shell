@@ -1,5 +1,5 @@
-/** Focus dock rail geometry + depth-of-field state (macOS pass, spec §2).
- *  Pure helpers so the bracket snap and DOF classes stay unit-testable. */
+/** Focus dock rail geometry (spec D9): icon measurement + nearest lookup.
+ *  Pure helpers so the magnetic dock stays unit-testable. */
 
 export interface IconRect {
     id: string;
@@ -45,31 +45,4 @@ export function nearestIcon(
     }
     if (best === null || bestDist > threshold) return null;
     return best;
-}
-
-export interface DofStyle {
-    blur: number;
-    opacity: number;
-    scale: number;
-    bright: number;
-}
-
-const FOCUS: DofStyle = { blur: 0, opacity: 1, scale: 1.06, bright: 1.15 };
-const DEFUSED: DofStyle = { blur: 1.5, opacity: 0.55, scale: 0.94, bright: 1 };
-const NEUTRAL: DofStyle = { blur: 0, opacity: 1, scale: 1, bright: 1 };
-
-/** Depth-of-field table per interaction mode (spec §2):
- *  pointer = full DOF, keyboard = no blur (a11y), idle = all neutral. */
-export function applyDof(
-    mode: 'pointer' | 'keyboard' | 'idle',
-    focusId: string | null,
-    ids: string[]
-): Map<string, DofStyle> {
-    const out = new Map<string, DofStyle>();
-    for (const id of ids) {
-        if (mode === 'idle' || focusId === null) out.set(id, NEUTRAL);
-        else if (id === focusId) out.set(id, FOCUS);
-        else out.set(id, mode === 'keyboard' ? NEUTRAL : DEFUSED);
-    }
-    return out;
 }
