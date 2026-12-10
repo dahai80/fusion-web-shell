@@ -173,6 +173,16 @@ export function FocusDockRail({ onOpen }: Props) {
             : []
     );
 
+    // Modules hidden from the dock rail entirely: business-tenant (ai-*)
+    // deliverables registered in ~/fusion/business/registry.yaml stay off
+    // the union dock surface; gateway manifest deregistration is the
+    // upstream fix. Ids as the gateway registered them.
+    const HIDDEN_MODULE_IDS = new Set([
+        'fusion-ai-speech-exam',
+        'fusion-fit-ai',
+        'fusion-ai-doc-automation',
+        'fusion-ai-information-search',
+    ]);
     const sections = menuGroups(manifests, canView, false, lang);
 
     // Declarative icon table (built before render): drives the DOF map and
@@ -219,6 +229,9 @@ export function FocusDockRail({ onOpen }: Props) {
             ),
         ],
     }));
+    for (const block of sectionBlocks) {
+        block.entries = block.entries.filter((e) => !HIDDEN_MODULE_IDS.has(e.id));
+    }
     const flatEntries = sectionBlocks.flatMap((b) => b.entries);
     const labelOf = new Map(flatEntries.map((e) => [e.id, e.label]));
     // Amber fill follows the active tab's module (spec D9): the direct icon
