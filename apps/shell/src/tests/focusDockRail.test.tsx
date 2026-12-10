@@ -187,7 +187,7 @@ describe('FocusDockRail static zones (macOS dock pass)', () => {
     });
 });
 
-describe('FocusDockRail magnetic dock (spec D9)', () => {
+describe('FocusDockRail 3D tilt dock (spec D10)', () => {
     const origMatchMedia = window.matchMedia;
 
     afterEach(() => {
@@ -196,8 +196,6 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
     });
 
     function stubIconRects(yById: Record<string, number>): void {
-        // Icons missing from the map get a sequential 60px pitch: clumping
-        // them at 0 would trip the min-gap safety cascade (spec D9).
         let fallback = 100;
         document.querySelectorAll<HTMLElement>('[data-dock-icon]').forEach((el) => {
             const id = el.getAttribute('data-dock-icon') ?? '';
@@ -222,7 +220,6 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
         const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
         if (!rail) throw new Error('rail missing');
         rail.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
-        // spring + rAF in happy-dom are jittery: poll instead of a fixed sleep
         let id = '';
         for (let i = 0; i < 30; i++) {
             await new Promise((r) => setTimeout(r, 10));
@@ -236,24 +233,28 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
         return id;
     }
 
-    it('pointer proximity displaces icons toward the pointer (capped)', async () => {
+    it('icon zone carries perspective for true 3D depth', async () => {
+        setup();
+        const html = await render(<FocusDockRail />);
+        expect(html).toMatch(/perspective:\s*600px/);
+    });
+
+    it('pointer proximity tilts the near icon toward the pointer (capped)', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
-        await movePointer(28, 170);
-        // radius 88 with a 60px center pitch: both icons feel some pull;
-        // the nearer one must sit at its capped target, the farther one
-        // must pull strictly less (falloff), and neither may exceed cap.
+        await movePointer(40, 170);
         const near = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
         const far = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
-        const dyOf = (el: HTMLElement | null): number => {
-            const m = /translate3d\([-.\d]+px,\s*([-\d.]+)px/.exec(el?.style.transform ?? '');
-            return m ? Math.abs(Number(m[1])) : 0;
+        const ryOf = (el: HTMLElement | null): number => {
+            const m = /rotateY\([-\d.]+deg\)/.exec(el?.style.transform ?? '');
+            return m ? Math.abs(Number(m[0].replace(/[^\d.-]/g, ''))) : 0;
         };
-        expect(dyOf(near)).toBeGreaterThan(0);
-        expect(dyOf(near)).toBeLessThanOrEqual(10.5);
-        expect(dyOf(far)).toBeLessThan(dyOf(near));
-        expect(dyOf(far)).toBeLessThanOrEqual(10.5);
+        expect(near?.style.transform ?? '').toContain('rotateX');
+        expect(near?.style.transform ?? '').toContain('translateZ');
+        expect(ryOf(near)).toBeGreaterThan(0);
+        expect(ryOf(near)).toBeLessThanOrEqual(14.5);
+        expect(ryOf(far)).toBeLessThan(ryOf(near));
     });
 
     it('icons spring back to rest after the pointer leaves', async () => {
@@ -267,33 +268,33 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
         for (let i = 0; i < 60 && !settled; i++) {
             await new Promise((r) => setTimeout(r, 10));
             settled = [...document.querySelectorAll<HTMLElement>('[data-dock-icon]')].every(
-                (el) => el.style.transform === ''
+                (el) => el.style.transform === '' && el.style.boxShadow === ''
             );
         }
         expect(settled).toBe(true);
     });
 
-    it('pointer beyond the snap radius: no displacement, no glow', async () => {
+    it('pointer beyond the response radius: no tilt, no glow', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100 });
         await movePointer(500, 500);
         expect(document.querySelector('[data-dock-glow]')).toBeNull();
         const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
-        expect(icon?.style.transform ?? '').not.toContain('translate3d');
+        expect(icon?.style.transform ?? '').not.toContain('rotate');
     });
 
-    it('exactly one icon carries the warm glow: the nearest in radius', async () => {
+    it('exactly one icon carries the specular ring: the nearest in radius', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
         const glowId = await movePointer(28, 170);
         expect(glowId).toBe('fusion-sick');
         const glow = document.querySelector<HTMLElement>('[data-dock-glow]');
-        expect(glow?.style.boxShadow).toContain('var(--fs-magnet-glow)');
+        expect(glow?.style.boxShadow).toContain('var(--fs-spec-glow)');
     });
 
-    it('keyboard focus lights the glow without displacement (a11y)', async () => {
+    it('keyboard focus lights the ring without tilt (a11y)', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });
@@ -303,10 +304,10 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
             await new Promise((r) => setTimeout(r, 10));
         }
         expect(icon?.hasAttribute('data-dock-glow')).toBe(true);
-        expect(icon?.style.transform ?? '').not.toContain('translate3d');
+        expect(icon?.style.transform ?? '').not.toContain('rotate');
     });
 
-    it('reduced motion: glow stays, displacement never starts', async () => {
+    it('reduced motion: ring stays, tilt never starts', async () => {
         window.matchMedia = ((q: string) => ({
             matches: q.includes('prefers-reduced-motion'),
             media: q,
@@ -323,10 +324,10 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
         await movePointer(28, 170);
         const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-sick"]');
         expect(icon?.hasAttribute('data-dock-glow')).toBe(true);
-        expect(icon?.style.transform ?? '').not.toContain('translate3d');
+        expect(icon?.style.transform ?? '').not.toContain('rotate');
     });
 
-    it('active tab icon carries the amber fill and it follows activation', async () => {
+    it('active tab icon carries the indigo gradient and it follows activation', async () => {
         setup();
         useTabs.setState({
             tabs: [
@@ -344,8 +345,9 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
         });
         const html = await render(<FocusDockRail />);
         expect(html).toMatch(
-            /data-dock-amber="true"[^>]*data-dock-icon="fusion-gov"|data-dock-icon="fusion-gov"[^>]*data-dock-amber="true"/
+            /data-dock-active="true"[^>]*data-dock-icon="fusion-gov"|data-dock-icon="fusion-gov"[^>]*data-dock-active="true"/
         );
+        expect(html).toContain('linear-gradient(135deg');
         useTabs.setState({
             tabs: [
                 {
@@ -361,11 +363,11 @@ describe('FocusDockRail magnetic dock (spec D9)', () => {
             activeTabId: 'tab2',
         });
         const html2 = await render(<FocusDockRail />);
-        expect(html2).not.toContain('data-dock-amber="true" data-dock-icon="fusion-gov"');
-        expect(html2).toMatch(/data-dock-icon="fusion-healthy"[^>]*data-dock-amber="true"/);
+        expect(html2).not.toContain('data-dock-active="true" data-dock-icon="fusion-gov"');
+        expect(html2).toMatch(/data-dock-icon="fusion-healthy"[^>]*data-dock-active="true"/);
     });
 
-    it('icon-zone scroll re-measures rects so the magnet follows new positions', async () => {
+    it('icon-zone scroll re-measures rects so the tilt follows new positions', async () => {
         setup();
         await renderLive(<FocusDockRail />);
         stubIconRects({ 'fusion-healthy': 100, 'fusion-sick': 160 });

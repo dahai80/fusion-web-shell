@@ -167,3 +167,14 @@ Dock 菜单式 flyout（`fs-elev-2`、玻璃底、列出组内页面 + landmark 
 - **底座跟随**:胶囊本体向指针微幅位移,上限 6px,同一弹簧阻尼,移开归位。
 - **暖橙光晕**:半径内最近图标亮起 `--fs-magnet-glow`(rgb(255 159 10 / 0.55))box-shadow + 提亮;同时仅一项;键盘聚焦图标同样点亮(无障碍对齐)。
 - **琥珀填充态**:跟随当前激活标签 — 激活 tab 的 manifestId 对应图标(含组内成员命中)填充 `--fs-rail-amber`(#f59e0b),点击打开模块后填充随激活标签移动。
+
+## D10 — 3D spatial tilt toolbar (user acceptance rework of D9)
+
+D9 magnetic attraction is fully replaced. Flyout, readout, four sections, catalog icons, keyboard a11y and reduced-motion degrade all carry over.
+
+- **Rail**: deep indigo-purple night glass capsule (`rail-bg` token re-pointed to the indigo palette). The icon zone carries `perspective` so transforms read as true 3D.
+- **Tilt**: pointer offset from each icon center drives per-icon `rotateX`/`rotateY` (max 14deg, cosine falloff, 96px radius) and `translateZ` lift (max 8px). Icons turn to face the pointer.
+- **Linked shadow + sheen**: a dynamic shadow offsets opposite the tilt direction (gain 6px, blur grows with lift); a specular sheen (`radial-gradient`, `--fs-specular`) tracks the pointer position across the icon surface, opacity = lift falloff.
+- **Selected state**: the active tab's module icon (and its group, when the tab is a group member) carries an indigo→purple gradient fill (`--fs-rail-accent-from` → `--fs-rail-accent-to`).
+- **A11y**: keyboard focus lights the specular ring + sheen with zero tilt; `prefers-reduced-motion` skips tilt/lift/shadow animation, keeping the ring and gradient static.
+- **Engine**: same rAF discipline as D9 — springs per channel (rx/ry/z), transforms written straight to the DOM, self-stop when settled, no per-frame setState.

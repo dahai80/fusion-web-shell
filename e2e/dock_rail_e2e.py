@@ -1,4 +1,4 @@
-"""Focus dock rail GUI E2E (magnetic dock pass, spec D9).
+"""Focus dock rail GUI E2E (3D tilt dock pass, spec D10).
 
 Runs against the Vite dev server (:11430, API proxied to the local
 gateway :11432). Scenarios: login, rail render, magnetic pull + glow, flyout, Topbar
@@ -81,22 +81,26 @@ async def main():
         )
         await page.screenshot(path=str(ART / "01-rail-idle.png"))
 
-        # 3. pointer hover: magnetic displacement + warm halo on the nearest
+        # 3. pointer hover: 3D tilt + lift + specular ring on the nearest
         icon = page.locator("[data-dock-icon]").nth(2)
         box = await icon.bounding_box()
-        await page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        await page.mouse.move(box["x"] + box["width"] / 2 - 8, box["y"] + box["height"] / 2)
         await page.wait_for_timeout(500)
         glow = page.locator("[data-dock-glow]")
         has_glow = await glow.count() > 0
         glow_id = await glow.first.get_attribute("data-dock-icon") if has_glow else None
-        displaced = await page.eval_on_selector_all(
+        tilted = await page.eval_on_selector_all(
             "[data-dock-icon]",
-            "els => els.filter(e => e.style.transform.includes('translate3d')).length",
+            "els => els.filter(e => e.style.transform.includes('rotateX')).length",
+        )
+        shadowed = await page.eval_on_selector_all(
+            "[data-dock-icon]",
+            "els => els.filter(e => e.style.boxShadow.includes('px')).length",
         )
         note(
-            "magnetic pull + warm glow on nearest",
-            has_glow and displaced >= 1,
-            f"glow={glow_id} displaced={displaced}",
+            "3D tilt + lift + shadow on hover",
+            has_glow and tilted >= 1 and shadowed >= 1,
+            f"glow={glow_id} tilted={tilted} shadowed={shadowed}",
         )
         readout2 = await page.locator("[data-dock-readout]").inner_text()
         note("readout follows focus", bool(glow_id) and readout2 != readout, f"readout={readout2!r}")
@@ -209,8 +213,8 @@ async def main():
             "() => { const g = document.querySelector('[data-dock-glow]'); return g ? g.style.transform : ''; }"
         )
         note(
-            "keyboard focus: halo, no displacement",
-            kb_glow is not None and "translate3d" not in kb_transform,
+            "keyboard focus: halo, no tilt",
+            kb_glow is not None and "rotate" not in kb_transform,
             f"active={ae} glow={kb_glow}",
         )
         await page.screenshot(path=str(ART / "07-keyboard-focus.png"))

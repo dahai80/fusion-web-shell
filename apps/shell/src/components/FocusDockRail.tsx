@@ -1,6 +1,6 @@
 import { type CatalogEntry, catalogRows, groupedCatalogRows } from '@/lib/catalogTree';
 import { type IconRect, measureIcons, nearestIcon } from '@/lib/focusDock';
-import { type MagnetOffset, magneticTargets, springStep } from '@/lib/magnetDock';
+import { type TiltTarget, springStep, tiltTargets } from '@/lib/tiltDock';
 import {
     MODULE_STATUS_DOT,
     loadLastSeen,
@@ -84,18 +84,19 @@ function DockSep({ section }: { section: string }) {
     return <div data-dock-sep={section} className="mx-3 my-1.5 border-t border-white/10" />;
 }
 
-/** Magnetic dock parameters (spec D9): snap radius, per-icon displacement
- *  cap, minimum safe gap, base-follow cap, spring constants. */
-const MAGNET = { radius: 88, cap: 10, minGap: 44 };
-const BASE = { cap: 6, gain: 0.02 };
-const SPRING = { k: 0.16, damp: 0.72 };
+/** 3D tilt dock parameters (spec D10): response radius, tilt/lift/shadow
+ *  caps, spring constants. */
+const TILT = { radius: 96, maxTilt: 14, maxLift: 8, shadow: 6 };
+const SPRING = { k: 0.18, damp: 0.74 };
+const REST_TILT: TiltTarget = { rx: 0, ry: 0, z: 0, sx: 0, sy: 0, hx: 50, hy: 50 };
 
 /**
- * Magnetic dock rail (spec D9): dark glass capsule; icons ease toward the
- * pointer with a damped spring (radius/cap/min-gap enforced, never
- * overlapping), the capsule base subtly follows, the nearest icon lights a
- * warm-orange halo, and the active tab's icon carries the amber fill.
- * prefers-reduced-motion skips all displacement, keeping glow/fill static.
+ * 3D tilt dock rail (spec D10): deep indigo glass capsule under perspective;
+ * icons rotate on X/Y and lift on Z toward the pointer with a damped spring,
+ * a dynamic shadow falls opposite the tilt, a specular sheen tracks the
+ * pointer across each icon surface, the nearest icon lights the specular
+ * ring, and the active tab's icon carries the indigo gradient fill.
+ * prefers-reduced-motion skips all tilt, keeping ring/gradient static.
  */
 export function FocusDockRail({ onOpen }: Props) {
     const manifests = useManifests((s) => s.manifests);
@@ -117,10 +118,10 @@ export function FocusDockRail({ onOpen }: Props) {
     const asideRef = useRef<HTMLElement | null>(null);
     const rectsRef = useRef<IconRect[] | null>(null);
     const elsRef = useRef<Map<string, HTMLElement>>(new Map());
-    const offsetsRef = useRef<Map<string, { x: number; y: number; vx: number; vy: number }>>(
-        new Map()
-    );
-    const baseRef = useRef({ y: 0, vy: 0 });
+    const tiltRef = useRef<
+        Map<string, { rx: number; vrx: number; ry: number; vry: number; z: number; vz: number }>
+    >(new Map());
+    const sheenRef = useRef<Map<string, HTMLElement>>(new Map());
     const pointerRef = useRef({ cx: 0, cy: 0, localY: 0, active: false });
     const loopRef = useRef<number | null>(null);
     // Stable portal host for the flyout (kept outside the rail so the panel
@@ -239,24 +240,30 @@ export function FocusDockRail({ onOpen }: Props) {
         if (!nav) return [];
         rectsRef.current = measureIcons(nav);
         elsRef.current = new Map();
+        sheenRef.current = new Map();
         nav.querySelectorAll<HTMLElement>('[data-dock-icon]').forEach((el) => {
             const id = el.getAttribute('data-dock-icon');
-            if (id) elsRef.current.set(id, el);
+            if (!id) return;
+            elsRef.current.set(id, el);
+            const sheen = el.querySelector<HTMLElement>('[data-dock-sheen]');
+            if (sheen) sheenRef.current.set(id, sheen);
         });
         return rectsRef.current;
     };
 
-    // Magnetic engine (spec D9): a rAF loop springs icon offsets toward the
-    // pointer-derived targets (or back to rest) and writes transforms
-    // straight to the DOM — setState never runs per frame. The loop self-
-    // stops once settled and restarts on the next pointer/scroll event, so
-    // a leave-then-frame race cannot stick a displacement (the loop re-reads
-    // pointer state every frame).
+    // Tilt engine (spec D10): a rAF loop springs per-icon rx/ry/z toward the
+    // pointer-derived targets (or back to rest) and writes transforms,
+    // dynamic shadows and sheen styles straight to the DOM — setState never
+    // runs per frame. The loop self-stops once settled and restarts on the
+    // next pointer/scroll event, so a leave-then-frame race cannot stick a
+    // tilt (the loop re-reads pointer state every frame).
     const settled = (): boolean => {
-        for (const o of offsetsRef.current.values()) {
-            if (Math.abs(o.vx) > 0.02 || Math.abs(o.vy) > 0.02) return false;
+        for (const o of tiltRef.current.values()) {
+            if (Math.abs(o.vrx) > 0.02 || Math.abs(o.vry) > 0.02 || Math.abs(o.vz) > 0.02) {
+                return false;
+            }
         }
-        return Math.abs(baseRef.current.vy) <= 0.02;
+        return true;
     };
 
     const tick = (): void => {
@@ -264,59 +271,76 @@ export function FocusDockRail({ onOpen }: Props) {
         if (reduced) return;
         const rects = rectsRef.current ?? measure();
         const targets = pointerRef.current.active
-            ? magneticTargets(
+            ? tiltTargets(
                   rects.map((r) => ({ id: r.id, x: r.center.x, y: r.center.y })),
                   pointerRef.current.cx,
                   pointerRef.current.cy,
-                  MAGNET
+                  TILT
               )
-            : new Map<string, MagnetOffset>(rects.map((r) => [r.id, { dx: 0, dy: 0 }]));
+            : new Map<string, TiltTarget>(rects.map((r) => [r.id, REST_TILT]));
         for (const r of rects) {
-            const cur = offsetsRef.current.get(r.id) ?? { x: 0, y: 0, vx: 0, vy: 0 };
-            const tg = targets.get(r.id) ?? { dx: 0, dy: 0 };
-            const sx = springStep(cur.x, cur.vx, tg.dx, SPRING.k, SPRING.damp);
-            const sy = springStep(cur.y, cur.vy, tg.dy, SPRING.k, SPRING.damp);
-            offsetsRef.current.set(r.id, { x: sx.pos, y: sy.pos, vx: sx.vel, vy: sy.vel });
+            const cur =
+                tiltRef.current.get(r.id) ?? { rx: 0, vrx: 0, ry: 0, vry: 0, z: 0, vz: 0 };
+            const tg = targets.get(r.id) ?? REST_TILT;
+            const ax = springStep(cur.rx, cur.vrx, tg.rx, SPRING.k, SPRING.damp);
+            const ay = springStep(cur.ry, cur.vry, tg.ry, SPRING.k, SPRING.damp);
+            const az = springStep(cur.z, cur.vz, tg.z, SPRING.k, SPRING.damp);
+            tiltRef.current.set(r.id, {
+                rx: ax.pos,
+                vrx: ax.vel,
+                ry: ay.pos,
+                vry: ay.vel,
+                z: az.pos,
+                vz: az.vel,
+            });
             const el = elsRef.current.get(r.id);
             if (el) {
-                el.style.transform =
-                    Math.abs(sx.pos) < 0.05 && Math.abs(sy.pos) < 0.05
-                        ? ''
-                        : `translate3d(${sx.pos.toFixed(2)}px, ${sy.pos.toFixed(2)}px, 0)`;
+                const moving =
+                    Math.abs(ax.pos) > 0.05 || Math.abs(ay.pos) > 0.05 || Math.abs(az.pos) > 0.05;
+                el.style.transform = moving
+                    ? `rotateX(${ax.pos.toFixed(2)}deg) rotateY(${ay.pos.toFixed(2)}deg) translateZ(${az.pos.toFixed(2)}px)`
+                    : '';
+                // Shadow falls opposite the tilt direction; blur grows with
+                // lift. The nearest icon's specular ring rides on top (the
+                // ring attr is owned by React, the shadow by this loop).
+                const ring = el.hasAttribute('data-dock-glow')
+                    ? ', 0 0 0 2px var(--fs-spec-glow)'
+                    : '';
+                el.style.boxShadow = moving
+                    ? `${((-ay.pos / TILT.maxTilt) * TILT.shadow).toFixed(2)}px ${((ax.pos / TILT.maxTilt) * TILT.shadow).toFixed(2)}px ${(10 + az.pos * 2).toFixed(1)}px rgb(0 0 0 / 0.35)${ring}`
+                    : ring
+                      ? '0 0 0 2px var(--fs-spec-glow)'
+                      : '';
+                const sheen = sheenRef.current.get(r.id);
+                if (sheen) {
+                    if (moving) {
+                        sheen.style.background = `radial-gradient(circle at ${tg.hx.toFixed(0)}% ${tg.hy.toFixed(0)}%, var(--fs-specular) 0%, transparent 65%)`;
+                        sheen.style.opacity = (az.pos / TILT.maxLift).toFixed(2);
+                    } else {
+                        sheen.style.background = '';
+                        sheen.style.opacity = '0';
+                    }
+                }
             }
-        }
-        // Base follow: the capsule eases a few px toward the pointer.
-        const railH = asideRef.current?.getBoundingClientRect().height ?? 0;
-        const baseTarget = pointerRef.current.active
-            ? Math.max(
-                  -BASE.cap,
-                  Math.min(BASE.cap, (pointerRef.current.localY - railH / 2) * BASE.gain)
-              )
-            : 0;
-        const bs = springStep(
-            baseRef.current.y,
-            baseRef.current.vy,
-            baseTarget,
-            SPRING.k,
-            SPRING.damp
-        );
-        baseRef.current = { y: bs.pos, vy: bs.vel };
-        if (asideRef.current) {
-            asideRef.current.style.transform =
-                Math.abs(bs.pos) < 0.05 ? '' : `translate3d(0, ${bs.pos.toFixed(2)}px, 0)`;
         }
         if (!settled()) {
             startLoop();
         } else if (!pointerRef.current.active) {
             // At rest with no pointer: snap the sub-pixel residual to exact
-            // zero so transforms clear instead of lingering at 0.04px.
+            // zero so transforms clear instead of lingering.
             for (const r of rects) {
-                offsetsRef.current.set(r.id, { x: 0, y: 0, vx: 0, vy: 0 });
+                tiltRef.current.set(r.id, { rx: 0, vrx: 0, ry: 0, vry: 0, z: 0, vz: 0 });
                 const el = elsRef.current.get(r.id);
-                if (el) el.style.transform = '';
+                if (el) {
+                    el.style.transform = '';
+                    el.style.boxShadow = '';
+                }
+                const sheen = sheenRef.current.get(r.id);
+                if (sheen) {
+                    sheen.style.background = '';
+                    sheen.style.opacity = '0';
+                }
             }
-            baseRef.current = { y: 0, vy: 0 };
-            if (asideRef.current) asideRef.current.style.transform = '';
         }
     };
 
@@ -333,7 +357,7 @@ export function FocusDockRail({ onOpen }: Props) {
             active: true,
         };
         const rects = rectsRef.current ?? measure();
-        setGlowId(nearestIcon(rects, e.clientX, e.clientY, MAGNET.radius));
+        setGlowId(nearestIcon(rects, e.clientX, e.clientY, TILT.radius));
         startLoop();
     };
 
@@ -469,21 +493,23 @@ export function FocusDockRail({ onOpen }: Props) {
           ? activeTab.title
           : 'Fusion';
 
-    // Glow/amber visual per icon (spec D9): one warm halo on the nearest
-    // icon, amber fill on the active tab's icon. Displacement is owned by
-    // the spring loop, never by these styles.
+    // Ring/gradient visual per icon (spec D10): one specular ring on the
+    // nearest icon, gradient fill on the active tab's icon. Tilt, shadow and
+    // sheen are owned by the spring loop, never by these styles.
+    const ACTIVE_GRADIENT =
+        'linear-gradient(135deg, var(--fs-rail-accent-from), var(--fs-rail-accent-to))';
     const visualOf = (
         id: string
-    ): { style: React.CSSProperties; glow: boolean; amber: boolean } => {
+    ): { style: React.CSSProperties; glow: boolean; active: boolean } => {
         const glow = glowId === id;
-        const amber = filledId !== null && id === filledId;
+        const active = filledId !== null && id === filledId;
         const style: React.CSSProperties = {};
-        if (glow) style.boxShadow = '0 0 14px 2px var(--fs-magnet-glow)';
-        if (amber) {
-            style.backgroundColor = 'var(--fs-rail-amber)';
-            style.borderColor = 'var(--fs-rail-amber)';
+        if (glow) style.boxShadow = '0 0 0 2px var(--fs-spec-glow)';
+        if (active) {
+            style.background = ACTIVE_GRADIENT;
+            style.color = 'var(--fs-rail-icon-active)';
         }
-        return { style, glow, amber };
+        return { style, glow, active };
     };
 
     return (
@@ -513,6 +539,7 @@ export function FocusDockRail({ onOpen }: Props) {
             <nav
                 ref={navRef}
                 data-dock-scroll
+                style={{ perspective: '600px' }}
                 className="dock-scroll min-h-0 flex-1 overflow-y-auto py-1"
                 aria-label={t('模块导航', 'Module navigation')}
                 onScroll={() => {
@@ -529,15 +556,15 @@ export function FocusDockRail({ onOpen }: Props) {
                             if (entry.kind === 'group') {
                                 const GroupIcon = iconFor(entry.first);
                                 const v = visualOf(entry.id);
-                                const amber =
-                                    v.amber ||
+                                const active =
+                                    v.active ||
                                     (filledId !== null &&
                                         entry.members.some((mm) => mm.id === filledId));
-                                const style: React.CSSProperties = amber
+                                const style: React.CSSProperties = active
                                     ? {
                                           ...v.style,
-                                          backgroundColor: 'var(--fs-rail-amber)',
-                                          borderColor: 'var(--fs-rail-amber)',
+                                          background: ACTIVE_GRADIENT,
+                                          color: 'var(--fs-rail-icon-active)',
                                       }
                                     : v.style;
                                 return (
@@ -546,7 +573,7 @@ export function FocusDockRail({ onOpen }: Props) {
                                         type="button"
                                         data-dock-icon={entry.id}
                                         data-dock-glow={v.glow ? 'true' : undefined}
-                                        data-dock-amber={amber ? 'true' : undefined}
+                                        data-dock-active={active ? 'true' : undefined}
                                         aria-label={entry.label}
                                         title={entry.label}
                                         onClick={() => openModule(entry.first)}
@@ -554,8 +581,13 @@ export function FocusDockRail({ onOpen }: Props) {
                                             onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
                                         }
                                         style={style}
-                                        className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-[box-shadow,background-color] duration-150 hover:bg-white/10"
+                                        className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10"
                                     >
+                                        <span
+                                            data-dock-sheen
+                                            aria-hidden
+                                            className="pointer-events-none absolute inset-0 rounded-xl opacity-0"
+                                        />
                                         <GroupIcon size={20} strokeWidth={1.75} aria-hidden />
                                         {entry.offline ? (
                                             <span className="absolute -bottom-0.5 right-1 h-2 w-2 rounded-full bg-offline" />
@@ -577,8 +609,13 @@ export function FocusDockRail({ onOpen }: Props) {
                                         )}
                                         onClick={() => setCatalogItem(entry.entry)}
                                         style={visualOf(entry.id).style}
-                                        className="mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
+                                        className="relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
                                     >
+                                        <span
+                                            data-dock-sheen
+                                            aria-hidden
+                                            className="pointer-events-none absolute inset-0 rounded-xl opacity-0"
+                                        />
                                         <Boxes size={20} strokeWidth={1.5} aria-hidden />
                                     </button>
                                 );
@@ -593,7 +630,7 @@ export function FocusDockRail({ onOpen }: Props) {
                                     readIds={readIds}
                                     onOpen={openModule}
                                     glow={glowId === entry.id}
-                                    amber={filledId === entry.id}
+                                    active={filledId === entry.id}
                                     onHoverEnter={(e) =>
                                         onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
                                     }
@@ -661,7 +698,7 @@ function DockIcon({
     readIds,
     onOpen,
     glow,
-    amber,
+    active,
     onHoverEnter,
     onHoverLeave,
 }: {
@@ -672,7 +709,7 @@ function DockIcon({
     readIds: Set<string>;
     onOpen(m: { id: string }): void;
     glow: boolean;
-    amber: boolean;
+    active: boolean;
     onHoverEnter?(e: React.MouseEvent<HTMLButtonElement>): void;
     onHoverLeave?(): void;
 }) {
@@ -688,25 +725,31 @@ function DockIcon({
               )
             : label;
     const style: React.CSSProperties = {};
-    if (glow) style.boxShadow = '0 0 14px 2px var(--fs-magnet-glow)';
-    if (amber) {
-        style.backgroundColor = 'var(--fs-rail-amber)';
-        style.borderColor = 'var(--fs-rail-amber)';
+    if (glow) style.boxShadow = '0 0 0 2px var(--fs-spec-glow)';
+    if (active) {
+        style.background =
+            'linear-gradient(135deg, var(--fs-rail-accent-from), var(--fs-rail-accent-to))';
+        style.color = 'var(--fs-rail-icon-active)';
     }
     return (
         <button
             type="button"
             data-dock-icon={m.id}
             data-dock-glow={glow ? 'true' : undefined}
-            data-dock-amber={amber ? 'true' : undefined}
+            data-dock-active={active ? 'true' : undefined}
             aria-label={label}
             title={tooltip}
             style={style}
             onClick={() => onOpen(m)}
             onMouseEnter={onHoverEnter}
             onMouseLeave={onHoverLeave}
-            className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-[box-shadow,background-color] duration-150 hover:bg-white/10 hover:text-rail-icon-active"
+            className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10 hover:text-rail-icon-active"
         >
+            <span
+                data-dock-sheen
+                aria-hidden
+                className="pointer-events-none absolute inset-0 rounded-xl opacity-0"
+            />
             <Icon size={20} strokeWidth={1.75} aria-hidden />
             {unread > 0 ? (
                 <span
