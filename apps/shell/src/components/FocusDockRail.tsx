@@ -203,7 +203,12 @@ export function FocusDockRail({ onOpen }: Props) {
         entries: [
             ...sec.items.flatMap((entry): DockEntry[] => {
                 if (entry.kind === 'group') {
-                    const first = entry.members[0];
+                    // Hidden modules drop out of groups too; a group whose
+                    // members are all hidden disappears entirely.
+                    const members = entry.members.filter(
+                        (mm) => !HIDDEN_MODULE_IDS.has(mm.id)
+                    );
+                    const first = members[0];
                     if (!first) return [];
                     return [
                         {
@@ -211,11 +216,12 @@ export function FocusDockRail({ onOpen }: Props) {
                             id: `group:${entry.id}`,
                             label: groupTitle(entry, lang),
                             first,
-                            members: entry.members,
-                            offline: groupAllUnreachable(entry.members, unreachableIds),
+                            members,
+                            offline: groupAllUnreachable(members, unreachableIds),
                         },
                     ];
                 }
+                if (HIDDEN_MODULE_IDS.has(entry.m.id)) return [];
                 const label = lang === 'en' ? (entry.m.title_en ?? entry.m.title) : entry.m.title;
                 return [{ kind: 'module' as const, id: entry.m.id, label, m: entry.m }];
             }),
@@ -229,9 +235,6 @@ export function FocusDockRail({ onOpen }: Props) {
             ),
         ],
     }));
-    for (const block of sectionBlocks) {
-        block.entries = block.entries.filter((e) => !HIDDEN_MODULE_IDS.has(e.id));
-    }
     const flatEntries = sectionBlocks.flatMap((b) => b.entries);
     const labelOf = new Map(flatEntries.map((e) => [e.id, e.label]));
     // Amber fill follows the active tab's module (spec D9): the direct icon
