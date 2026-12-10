@@ -81,7 +81,7 @@ interface Props {
 
 /** Section separator inside the dock icon zone. */
 function DockSep({ section }: { section: string }) {
-    return <div data-dock-sep={section} className="mx-3 my-1.5 border-t border-white/10" />;
+    return <div data-dock-sep={section} className="mx-auto my-1.5 w-10 border-t border-white/10" />;
 }
 
 /** 3D tilt dock parameters (spec D10): response radius, tilt/lift/shadow
@@ -516,7 +516,7 @@ export function FocusDockRail({ onOpen }: Props) {
         <aside
             ref={asideRef}
             data-dock-rail
-            className="hidden h-[calc(100%-1rem)] w-16 shrink-0 flex-col rounded-full border border-white/5 bg-rail-bg shadow-overlay my-2 ml-2 md:flex"
+            className="hidden h-[calc(100%-1rem)] w-32 shrink-0 flex-col rounded-full border border-white/5 bg-rail-bg shadow-overlay my-2 ml-2 md:flex"
             onMouseMove={onPointerMove}
             onMouseLeave={() => {
                 onPointerLeave();
@@ -581,7 +581,7 @@ export function FocusDockRail({ onOpen }: Props) {
                                             onIconHover(flyoutTargetOf(entry)!, e.currentTarget)
                                         }
                                         style={style}
-                                        className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10"
+                                        className="group relative mx-auto my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10"
                                     >
                                         <span
                                             data-dock-sheen
@@ -609,7 +609,7 @@ export function FocusDockRail({ onOpen }: Props) {
                                         )}
                                         onClick={() => setCatalogItem(entry.entry)}
                                         style={visualOf(entry.id).style}
-                                        className="relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
+                                        className="relative mx-auto my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon opacity-40 hover:opacity-80"
                                     >
                                         <span
                                             data-dock-sheen
@@ -743,7 +743,7 @@ function DockIcon({
             onClick={() => onOpen(m)}
             onMouseEnter={onHoverEnter}
             onMouseLeave={onHoverLeave}
-            className="group relative mx-2 my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10 hover:text-rail-icon-active"
+            className="group relative mx-auto my-1 flex h-10 w-10 items-center justify-center rounded-xl text-rail-icon transition-colors duration-150 hover:bg-white/10 hover:text-rail-icon-active"
         >
             <span
                 data-dock-sheen
