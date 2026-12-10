@@ -29,8 +29,9 @@ async def login(page, base, user, pwd):
     await page.fill("input#username", user)
     await page.fill("input#password", pwd)
     await page.click("button:has-text('登录')")
-    # shell chrome marker present on desktop AND mobile (rail is md+ only)
-    await page.wait_for_selector("[data-topbar]", timeout=20000)
+    # shell chrome marker present on desktop AND mobile; the topbar is
+    # md+ visible only, so wait for attachment, not visibility
+    await page.wait_for_selector("[data-topbar]", state="attached", timeout=20000)
 
 
 async def main():

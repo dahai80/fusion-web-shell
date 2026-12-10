@@ -105,6 +105,28 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
     const adminRole = Boolean(
         user && (user.roles.includes('admin') || user.permissions.includes('*'))
     );
+    // Dropdowns close on any outside pointerdown or Escape (final review):
+    // they must not linger over content while the user works in tabs.
+    useEffect(() => {
+        const close = (): void => {
+            setAppsOpen(false);
+            setUserOpen(false);
+        };
+        const onDown = (e: Event): void => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('[data-topbar]')) return;
+            close();
+        };
+        const onKey = (e: KeyboardEvent): void => {
+            if (e.key === 'Escape') close();
+        };
+        document.addEventListener('pointerdown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, []);
     const visibleApps = APP_PAGES.filter((page) => {
         const gate = APP_GATES[page];
         return !gate || gate({ canView, admin: adminRole });
@@ -140,7 +162,7 @@ export function Topbar({ onLogout }: { onLogout: () => void }) {
     return (
         <header
             data-topbar
-            className="sticky top-0 z-dropdown flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-border bg-glass px-3 shadow-sm backdrop-blur-xl"
+            className="sticky top-0 z-dropdown hidden h-12 shrink-0 items-center gap-2 rounded-2xl border border-border bg-glass px-3 shadow-sm backdrop-blur-xl md:flex"
         >
             {/* Utility cluster (moved from the dock rail bottom zone): bell,
                 theme, language, sign out — leftmost in the header. */}

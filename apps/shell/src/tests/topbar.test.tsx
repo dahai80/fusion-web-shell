@@ -253,3 +253,33 @@ describe('Topbar (Task 7, D3/D8)', () => {
         expect(window.location.pathname).toBe('/');
     });
 });
+
+describe('Topbar final-review fix pass', () => {
+    it('header is desktop-only: hidden below md (H5 keeps BottomNav/MobileDrawer)', async () => {
+        setup();
+        const host = await renderLive(<Topbar onLogout={() => {}} />);
+        expect(host.innerHTML).toMatch(/hidden[^\"]*md:flex/);
+    });
+
+    it('dropdowns close on outside pointerdown and Escape', async () => {
+        setup();
+        await renderLive(<Topbar onLogout={() => {}} />);
+        const tick = () => new Promise((r) => setTimeout(r, 20));
+        document
+            .querySelector<HTMLButtonElement>('[data-topbar-apps-toggle]')
+            ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await tick();
+        expect(document.querySelector('[data-topbar-app]')).not.toBeNull();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        await tick();
+        expect(document.querySelector('[data-topbar-app]')).toBeNull();
+        document
+            .querySelector<HTMLButtonElement>('[data-topbar-user-toggle]')
+            ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await tick();
+        expect(document.querySelector('[data-topbar-user-page]')).not.toBeNull();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await tick();
+        expect(document.querySelector('[data-topbar-user-page]')).toBeNull();
+    });
+});

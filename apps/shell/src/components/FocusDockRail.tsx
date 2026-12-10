@@ -258,6 +258,13 @@ export function FocusDockRail({ onOpen }: Props) {
     };
 
     const onPointerLeave = (): void => {
+        // Cancel a pending pointer rAF first: a frame scheduled before the
+        // pointer exited would otherwise re-apply focus from a stale
+        // coordinate and leave the bracket stuck outside the rail.
+        if (rafRef.current !== null) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+        }
         applyFocus(null, 'idle');
     };
 
@@ -269,6 +276,16 @@ export function FocusDockRail({ onOpen }: Props) {
     } | null>(null);
     const hoverTimer = useRef<number | null>(null);
     const leaveTimer = useRef<number | null>(null);
+    // Unmount cleanup: pending rAF/dwell timers must not fire after the rail
+    // is torn down (logout / Main unmount).
+    useEffect(
+        () => () => {
+            if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+            if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
+            if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+        },
+        []
+    );
     const clearHover = (): void => {
         if (hoverTimer.current !== null) {
             clearTimeout(hoverTimer.current);
@@ -330,7 +347,36 @@ export function FocusDockRail({ onOpen }: Props) {
         if (next?.closest('[data-dock-rail]')) return;
         applyFocus(null, 'idle');
         clearHover();
+        // A keyboard-opened flyout must not linger once focus leaves the rail.
+        closeFlyout();
     };
+
+    // Escape closes the flyout from anywhere; resize invalidates the icon
+    // rect cache so the bracket re-measures on the next pointer event (D4).
+    // Inlined close logic: only refs + the stable setter, so [] deps are sound.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent): void => {
+            if (e.key !== 'Escape') return;
+            if (hoverTimer.current !== null) {
+                clearTimeout(hoverTimer.current);
+                hoverTimer.current = null;
+            }
+            if (leaveTimer.current !== null) {
+                clearTimeout(leaveTimer.current);
+                leaveTimer.current = null;
+            }
+            setFlyout(null);
+        };
+        const onResize = (): void => {
+            rectsRef.current = null;
+        };
+        document.addEventListener('keydown', onKey);
+        window.addEventListener('resize', onResize);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            window.removeEventListener('resize', onResize);
+        };
+    }, []);
 
     // Icons registered during render feed the readout label lookup.
     const readout = focus.id
@@ -342,7 +388,7 @@ export function FocusDockRail({ onOpen }: Props) {
     return (
         <aside
             data-dock-rail
-            className="fixed left-0 top-0 z-dropdown hidden h-screen w-16 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay md:flex"
+            className="hidden h-screen w-16 shrink-0 flex-col rounded-r-2xl border border-white/5 bg-rail-bg shadow-overlay md:flex"
             onMouseMove={onPointerMove}
             onMouseLeave={() => {
                 onPointerLeave();
@@ -388,6 +434,10 @@ export function FocusDockRail({ onOpen }: Props) {
                 onScroll={() => {
                     rectsRef.current = null;
                     closeFlyout();
+                    // Pointer bracket would sit at pre-scroll coordinates
+                    // until the next mousemove; drop it (keyboard bracket
+                    // stays: the focused element is unchanged).
+                    if (focus.mode === 'pointer') applyFocus(null, 'idle');
                 }}
             >
                 {sectionBlocks.map((block) => (
@@ -464,6 +514,11 @@ export function FocusDockRail({ onOpen }: Props) {
             </nav>
             {flyout ? (
                 <DockFlyout
+                    key={
+                        flyout.target.kind === 'module'
+                            ? `m:${flyout.target.m.id}`
+                            : `g:${flyout.target.id}`
+                    }
                     anchorRect={flyout.anchorRect}
                     target={flyout.target}
                     onOpenPage={(m, page) => {

@@ -1,6 +1,7 @@
 import './domSetup';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { createRoot } from 'react-dom/client';
+import { clampFlyoutTop } from '../components/DockFlyout';
 import { FocusDockRail } from '../components/FocusDockRail';
 import type { CatalogEntry } from '../lib/catalogTree';
 import { useAuth } from '../stores/auth';
@@ -196,5 +197,13 @@ describe('DockFlyout (Task 6)', () => {
         expect(html).toContain('数据一');
         expect(html).toContain('数据二');
         expect(html).toContain('数据页');
+    });
+});
+
+describe('flyout viewport clamp (final review)', () => {
+    it('clampFlyoutTop keeps the panel bottom inside the viewport', () => {
+        expect(clampFlyoutTop(600, 640, 800)).toBe(152);
+        expect(clampFlyoutTop(10, 640, 800)).toBe(8);
+        expect(clampFlyoutTop(100, 200, 800)).toBe(96);
     });
 });

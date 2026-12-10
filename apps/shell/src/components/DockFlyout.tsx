@@ -2,6 +2,16 @@ import { splitLandmarks, splitPageLayers } from '@/lib/pageTree';
 import { t, useLang } from '@/stores/lang';
 import { moduleTitle } from '@/stores/manifests';
 import type { ModuleManifest, ModulePage } from '@/types/manifest';
+import { useEffect, useRef, useState } from 'react';
+
+/** Clamp the flyout's top so the panel bottom stays inside the viewport
+ *  (8px margin) and the panel never rises above 8px from the top. When the
+ *  panel height is not yet measured (0), fall back to the legacy 360px
+ *  estimate so the first frame is already sane. */
+export function clampFlyoutTop(anchorTop: number, panelH: number, viewportH: number): number {
+    const budget = panelH > 0 ? panelH : 360;
+    return Math.max(8, Math.min(anchorTop - 4, viewportH - budget - 8));
+}
 
 /** Hover/focus flyout target: a single module or a whole group (D2). */
 export type FlyoutTarget =
@@ -162,9 +172,25 @@ export function DockFlyout({
     onHoverResume,
     onClose,
 }: Props) {
-    const top = Math.max(8, Math.min(anchorRect.top - 4, window.innerHeight - 360));
+    // Measure the rendered panel so the clamp uses its real height (the old
+    // innerHeight - 360 guess let tall panels spill off-screen); re-measure
+    // on window resize while open. The rail keys this component by target,
+    // so a new target remounts and re-measures.
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const [panelH, setPanelH] = useState(0);
+    useEffect(() => {
+        const measure = (): void => {
+            const h = panelRef.current?.offsetHeight ?? 0;
+            if (h > 0) setPanelH(h);
+        };
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, []);
+    const top = clampFlyoutTop(anchorRect.top, panelH, window.innerHeight);
     return (
         <div
+            ref={panelRef}
             data-dock-flyout
             className="fs-elev-2 fixed z-dropdown max-h-[80vh] w-56 overflow-y-auto rounded-xl border border-border bg-glass p-1 backdrop-blur-xl"
             style={{ left: anchorRect.right + 8, top }}

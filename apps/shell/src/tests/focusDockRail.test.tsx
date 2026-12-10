@@ -316,4 +316,77 @@ describe('FocusDockRail focus bracket + DOF (Task 5)', () => {
         }
         expect(readout?.textContent).toBe('Fusion');
     });
+
+    it('rail is an in-flow flex child, not a fixed overlay over content', async () => {
+        setup();
+        const html = await render(<FocusDockRail />);
+        expect(html).not.toContain('fixed left-0');
+        expect(html).toContain('shrink-0');
+    });
+
+    it('pointer leave cancels a pending rAF (no stuck bracket)', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100 });
+        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
+        if (!rail) throw new Error('rail missing');
+        rail.dispatchEvent(
+            new MouseEvent('mousemove', { clientX: 20, clientY: 120, bubbles: true })
+        );
+        rail.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        for (let i = 0; i < 30; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(document.querySelector('[data-dock-bracket]')).toBeNull();
+    });
+
+    it('icon-zone scroll clears the stale pointer bracket', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100 });
+        await movePointer(20, 120);
+        expect(document.querySelector('[data-dock-bracket]')).not.toBeNull();
+        const nav = document.querySelector<HTMLElement>('[data-dock-scroll]');
+        nav?.dispatchEvent(new Event('scroll', { bubbles: true }));
+        for (let i = 0; i < 30 && document.querySelector('[data-dock-bracket]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(document.querySelector('[data-dock-bracket]')).toBeNull();
+    });
+
+    it('keyboard-opened flyout closes on focus-out and Escape', async () => {
+        setup();
+        await renderLive(<FocusDockRail />);
+        stubIconRects({ 'fusion-healthy': 100 });
+        const icon = document.querySelector<HTMLElement>('[data-dock-icon="fusion-healthy"]');
+        icon?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        let opened = false;
+        for (let i = 0; i < 50 && !opened; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+            opened = document.querySelector('[data-dock-flyout]') !== null;
+        }
+        expect(opened).toBe(true);
+        // focus moves outside the rail: the flyout must not linger
+        const outside = document.createElement('button');
+        document.body.appendChild(outside);
+        const rail = document.querySelector<HTMLElement>('[data-dock-rail]');
+        rail?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+        for (let i = 0; i < 30 && document.querySelector('[data-dock-flyout]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(document.querySelector('[data-dock-flyout]')).toBeNull();
+        // Escape closes a keyboard-opened flyout too
+        icon?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        opened = false;
+        for (let i = 0; i < 50 && !opened; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+            opened = document.querySelector('[data-dock-flyout]') !== null;
+        }
+        expect(opened).toBe(true);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        for (let i = 0; i < 30 && document.querySelector('[data-dock-flyout]'); i++) {
+            await new Promise((r) => setTimeout(r, 10));
+        }
+        expect(document.querySelector('[data-dock-flyout]')).toBeNull();
+    });
 });
