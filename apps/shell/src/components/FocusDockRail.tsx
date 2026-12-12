@@ -1,6 +1,5 @@
 import { type CatalogEntry, catalogRows, groupedCatalogRows } from '@/lib/catalogTree';
 import { type IconRect, measureIcons, nearestIcon } from '@/lib/focusDock';
-import { type TiltTarget, springStep, tiltTargets } from '@/lib/tiltDock';
 import {
     MODULE_STATUS_DOT,
     loadLastSeen,
@@ -8,6 +7,7 @@ import {
     offlineTooltip,
     unreadCountFor,
 } from '@/lib/sidebarTree';
+import { type TiltTarget, springStep, tiltTargets } from '@/lib/tiltDock';
 import { useAuth } from '@/stores/auth';
 import { useCatalog } from '@/stores/catalog';
 import { t, useLang } from '@/stores/lang';
@@ -205,9 +205,7 @@ export function FocusDockRail({ onOpen }: Props) {
                 if (entry.kind === 'group') {
                     // Hidden modules drop out of groups too; a group whose
                     // members are all hidden disappears entirely.
-                    const members = entry.members.filter(
-                        (mm) => !HIDDEN_MODULE_IDS.has(mm.id)
-                    );
+                    const members = entry.members.filter((mm) => !HIDDEN_MODULE_IDS.has(mm.id));
                     const first = members[0];
                     if (!first) return [];
                     return [
@@ -295,8 +293,7 @@ export function FocusDockRail({ onOpen }: Props) {
               )
             : new Map<string, TiltTarget>(rects.map((r) => [r.id, REST_TILT]));
         for (const r of rects) {
-            const cur =
-                tiltRef.current.get(r.id) ?? { rx: 0, vrx: 0, ry: 0, vry: 0, z: 0, vz: 0 };
+            const cur = tiltRef.current.get(r.id) ?? { rx: 0, vrx: 0, ry: 0, vry: 0, z: 0, vz: 0 };
             const tg = targets.get(r.id) ?? REST_TILT;
             const ax = springStep(cur.rx, cur.vrx, tg.rx, SPRING.k, SPRING.damp);
             const ay = springStep(cur.ry, cur.vry, tg.ry, SPRING.k, SPRING.damp);

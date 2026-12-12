@@ -53,7 +53,15 @@ describe('tiltTargets', () => {
     });
 
     it('closer icon tilts and lifts more than a farther one (falloff)', () => {
-        const t = tiltTargets(centers([[28, 100], [28, 160]]), 40, 110, P);
+        const t = tiltTargets(
+            centers([
+                [28, 100],
+                [28, 160],
+            ]),
+            40,
+            110,
+            P
+        );
         const near = t.get('icon-0');
         const far = t.get('icon-1');
         if (!near || !far) throw new Error('missing target');

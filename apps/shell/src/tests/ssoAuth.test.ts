@@ -1,5 +1,5 @@
 import './domSetup';
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { consumeTicketParam, exchangeTicket } from '@/lib/ssoAuth';
 
 // Issue #130: cloud-try SSO ticket consumption + honest degradation when
@@ -29,6 +29,20 @@ const stubReplaceState = (): void => {
 
 describe('sso ticket handoff (#130)', () => {
     const realFetch = globalThis.fetch;
+    // The stubs below are own-property overrides on the registered window.
+    // Without restore they leak into later suites in the same bun process
+    // (topbar.test.tsx needs real history.pushState / location.pathname) —
+    // same leak class adminRoute.test.ts documents for its shim.
+    const realHistory = Object.getOwnPropertyDescriptor(window, 'history');
+    const realLocation = Object.getOwnPropertyDescriptor(window, 'location');
+
+    afterEach(() => {
+        if (realHistory) Object.defineProperty(window, 'history', realHistory);
+        else Reflect.deleteProperty(window as object, 'history');
+        if (realLocation) Object.defineProperty(window, 'location', realLocation);
+        else Reflect.deleteProperty(window as object, 'location');
+        globalThis.fetch = realFetch;
+    });
 
     beforeEach(() => {
         query = '';

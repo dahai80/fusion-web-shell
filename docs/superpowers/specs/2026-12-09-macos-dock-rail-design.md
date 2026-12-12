@@ -1,3 +1,19 @@
+---
+doc_id: fusion-web-shell/guide/dock-rail-design
+product: fusion-web-shell
+class: platform
+entry: service
+doc_type: guide
+title: { zh: "Focus Dock Rail 设计文档", en: "Focus dock rail design" }
+audience: engineer
+status: draft
+version: 0.1.0
+updated: 2026-12-12
+owner: "@dahai"
+source_of_truth:
+    - docs/superpowers/specs/2026-12-09-macos-dock-rail-design.md
+---
+
 # macOS 风格 Focus Dock Rail — 设计文档
 
 日期：2026-12-09

@@ -1,3 +1,19 @@
+---
+doc_id: fusion-web-shell/guide/dock-rail-plan
+product: fusion-web-shell
+class: platform
+entry: service
+doc_type: guide
+title: { zh: "Focus Dock Rail 实现计划", en: "Focus dock rail implementation plan" }
+audience: engineer
+status: draft
+version: 0.1.0
+updated: 2026-12-12
+owner: "@dahai"
+source_of_truth:
+    - docs/superpowers/plans/2026-12-09-macos-dock-rail.md
+---
+
 # macOS Focus Dock Rail 实现计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

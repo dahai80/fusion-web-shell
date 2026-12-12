@@ -51,7 +51,11 @@ it('business-tenant modules never render in the dock rail', async () => {
             mod('fusion-fit-ai', { category: 'domain' }),
             mod('fusion-ai-doc-automation', { category: 'domain' }),
             mod('fusion-ai-information-search', { category: 'domain' }),
-            mod('fusion-ai-speech-exam2', { category: 'domain', group: 'ai-speech', group_title: 'AI Speech' }),
+            mod('fusion-ai-speech-exam2', {
+                category: 'domain',
+                group: 'ai-speech',
+                group_title: 'AI Speech',
+            }),
         ],
         loaded: true,
         unreachableIds: new Set(),

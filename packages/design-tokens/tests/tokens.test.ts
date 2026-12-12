@@ -36,7 +36,8 @@ const SEMANTIC_KEYS = [
     'railIcon',
     'railIconActive',
     'railText',
-    'focusBracket',
+    'railAccentFrom',
+    'railAccentTo',
 ] as const;
 
 describe('@fusion/design-tokens palette', () => {
@@ -152,7 +153,8 @@ describe('@fusion/design-tokens focus dock rail (macOS pass)', () => {
             'railIcon',
             'railIconActive',
             'railText',
-            'focusBracket',
+            'railAccentFrom',
+            'railAccentTo',
         ] as const) {
             expect(palette.dark[key]).toBe(palette.light[key]);
             expect(css).toContain(`${cssVarName(key)}: ${palette.dark[key]}`);
