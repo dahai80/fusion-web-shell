@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LandmarkRow } from '../components/Sidebar';
+import { LandmarkRow } from '../lib/pageTree';
 import type { ModuleManifest, ModulePage } from '../types/manifest';
 
 const m: ModuleManifest = {

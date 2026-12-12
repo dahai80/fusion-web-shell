@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { splitLandmarks } from '../components/Sidebar';
+import { splitLandmarks } from '../lib/pageTree';
 import type { ModulePage } from '../types/manifest';
 
 const page = (route: string, extra?: Partial<ModulePage>): ModulePage => ({

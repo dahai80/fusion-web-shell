@@ -8,3 +8,4 @@ coverage/
 *.tsbuildinfo
 
 .run/
+e2e/artifacts/

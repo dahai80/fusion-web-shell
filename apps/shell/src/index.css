@@ -3,3 +3,22 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Dock rail icon zone (spec D10): native scrollbar hidden to keep the
+   glass capsule clean; wheel/touch scroll still works, and a soft mask
+   fades content at the top/bottom edges so clipped overflow reads as
+   intentional depth rather than a cut-off list. */
+.dock-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black 12px,
+        black calc(100% - 12px),
+        transparent 100%
+    );
+}
+.dock-scroll::-webkit-scrollbar {
+    display: none;
+}

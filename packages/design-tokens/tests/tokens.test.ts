@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import {
     cssVarName,
     fontStacks,
+    materials,
+    motion,
     palette,
     preset,
     radius,
@@ -29,6 +31,13 @@ const SEMANTIC_KEYS = [
     'brand',
     'bgSidebar',
     'brandHover',
+    'railBg',
+    'railBgElevated',
+    'railIcon',
+    'railIconActive',
+    'railText',
+    'railAccentFrom',
+    'railAccentTo',
 ] as const;
 
 describe('@fusion/design-tokens palette', () => {
@@ -132,5 +141,53 @@ describe('@fusion/design-tokens layout tokens (issue #85)', () => {
     it('radius.input declared in both themes', () => {
         expect(radius.input).toBe('1rem');
         expect(css.match(/--fs-radius-input: 1rem/g)?.length).toBe(2);
+    });
+});
+
+describe('@fusion/design-tokens focus dock rail (macOS pass)', () => {
+    const css = readFileSync(join(import.meta.dir, '..', 'src', 'tokens.css'), 'utf8');
+    it('rail palette entries are identical in dark and light (D1: rail stays dark)', () => {
+        for (const key of [
+            'railBg',
+            'railBgElevated',
+            'railIcon',
+            'railIconActive',
+            'railText',
+            'railAccentFrom',
+            'railAccentTo',
+        ] as const) {
+            expect(palette.dark[key]).toBe(palette.light[key]);
+            expect(css).toContain(`${cssVarName(key)}: ${palette.dark[key]}`);
+        }
+    });
+    it('glass materials pair with --fs-glass-* in both themes', () => {
+        expect(materials.glassDark).toMatch(/rgb\(/);
+        expect(materials.glassLight).toMatch(/rgb\(/);
+        const darkBlock = css.slice(css.indexOf(':root'), css.indexOf('html.light {'));
+        const lightBlock = css.slice(css.indexOf('html.light {'));
+        expect(darkBlock).toContain(`--fs-glass-bg: ${materials.glassDark}`);
+        expect(lightBlock).toContain(`--fs-glass-bg: ${materials.glassLight}`);
+        expect(css).toContain('--fs-glass-border:');
+    });
+    it('motion tokens declare snap curve and durations', () => {
+        expect(motion.easeSnap).toContain('cubic-bezier');
+        expect(motion.durSnap).toBe('160ms');
+        expect(motion.durDof).toBe('220ms');
+        expect(css).toContain(`--fs-ease-snap: ${motion.easeSnap}`);
+        expect(css).toContain(`--fs-dur-snap: ${motion.durSnap}`);
+        expect(css).toContain(`--fs-dur-dof: ${motion.durDof}`);
+    });
+    it('radius 2xl is 1rem and preset maps it without touching xl', () => {
+        expect(radius['2xl']).toBe('1rem');
+        expect(css).toContain('--fs-radius-2xl: 1rem');
+        const borderRadius = preset.theme?.extend?.borderRadius as
+            | Record<string, string>
+            | undefined;
+        expect(borderRadius?.['2xl']).toBe('var(--fs-radius-2xl)');
+        expect(borderRadius?.xl).toBeUndefined();
+    });
+    it('preset maps glass color to its var', () => {
+        const colors = preset.theme?.extend?.colors as Record<string, string> | undefined;
+        expect(colors?.glass).toBe('var(--fs-glass-bg)');
     });
 });

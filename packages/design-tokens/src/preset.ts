@@ -9,12 +9,16 @@ export const fusionPreset: Partial<Config> = {
     darkMode: ['class', '.light'],
     theme: {
         extend: {
-            colors: Object.fromEntries(
-                Object.keys(palette.dark).map((key) => [
-                    // Semantic tailwind name: camelCase → kebab (bgElevated → bg-elevated).
-                    key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
-                    `var(${cssVarName(key as keyof typeof palette.dark)})`,
-                ])
+            colors: Object.assign(
+                Object.fromEntries(
+                    Object.keys(palette.dark).map((key) => [
+                        // Semantic tailwind name: camelCase → kebab (bgElevated → bg-elevated).
+                        key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
+                        `var(${cssVarName(key as keyof typeof palette.dark)})`,
+                    ])
+                ),
+                // Glass material (macOS pass): lives outside Palette (rgb vs hex contract).
+                { glass: 'var(--fs-glass-bg)' }
             ),
             borderRadius: {
                 sm: radius.sm,
@@ -23,6 +27,7 @@ export const fusionPreset: Partial<Config> = {
                 card: radius.card,
                 lg: radius.lg,
                 input: radius.input,
+                '2xl': 'var(--fs-radius-2xl)',
                 full: radius.full,
             },
             fontFamily: {

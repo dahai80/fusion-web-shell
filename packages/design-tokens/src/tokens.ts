@@ -19,6 +19,17 @@ export interface Palette {
     brand: string;
     bgSidebar: string;
     brandHover: string;
+    /** Focus dock rail (macOS pass, spec D1): identical in both themes —
+     *  the rail stays dark emerald regardless of html.light. */
+    railBg: string;
+    railBgElevated: string;
+    railIcon: string;
+    railIconActive: string;
+    railText: string;
+    /** 3D tilt dock (spec D10): indigo-puple gradient for the active tab's
+     *  icon, identical in both themes. */
+    railAccentFrom: string;
+    railAccentTo: string;
 }
 
 export const palette: { dark: Palette; light: Palette } = {
@@ -38,6 +49,13 @@ export const palette: { dark: Palette; light: Palette } = {
         brand: '#4f7cff',
         bgSidebar: '#131722',
         brandHover: '#6b93ff',
+        railBg: '#151038',
+        railBgElevated: '#1d1748',
+        railIcon: '#a7a3cc',
+        railIconActive: '#f0eeff',
+        railText: '#d8d5f2',
+        railAccentFrom: '#6366f1',
+        railAccentTo: '#a855f7',
     },
     light: {
         bg: '#f5f6f8',
@@ -55,6 +73,13 @@ export const palette: { dark: Palette; light: Palette } = {
         brand: '#2f5fe8',
         bgSidebar: '#eceef2',
         brandHover: '#264ec4',
+        railBg: '#151038',
+        railBgElevated: '#1d1748',
+        railIcon: '#a7a3cc',
+        railIconActive: '#f0eeff',
+        railText: '#d8d5f2',
+        railAccentFrom: '#6366f1',
+        railAccentTo: '#a855f7',
     },
 };
 
@@ -74,7 +99,27 @@ export const radius = {
     card: '0.5rem',
     lg: '0.75rem',
     input: '1rem',
+    '2xl': '1rem',
     full: '9999px',
+} as const;
+
+/** Glass materials (macOS pass): translucent surfaces paired with
+ *  backdrop-blur by the consumer. rgb() form — kept out of Palette because
+ *  the palette contract is hex-only. --fs-glass-border is a plain color. */
+export const materials = {
+    glassDark: 'rgb(19 23 34 / 0.72)',
+    glassLight: 'rgb(255 255 255 / 0.72)',
+    glassBorder: 'rgb(255 255 255 / 0.08)',
+    /** 3D tilt dock (spec D10): specular sheen core + keyboard/nearest ring. */
+    specular: 'rgb(255 255 255 / 0.3)',
+    specGlow: 'rgb(165 180 252 / 0.55)',
+} as const;
+
+/** Motion tokens (macOS pass): snap and fade durations. */
+export const motion = {
+    easeSnap: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    durSnap: '160ms',
+    durDof: '220ms',
 } as const;
 
 /** System font stacks (issue #85, D2 — no webfont bundling). Values mirror

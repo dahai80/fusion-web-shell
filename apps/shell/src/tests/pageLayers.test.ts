@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { splitPageLayers } from '../components/Sidebar';
+import { splitPageLayers } from '../lib/pageTree';
 import type { ModulePage } from '../types/manifest';
 
 const page = (route: string, layer?: 'dev' | 'prod'): ModulePage => ({

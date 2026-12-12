@@ -8,3 +8,11 @@ try {
 } catch (err) {
     console.log('[domSetup] happy-dom already registered, skip');
 }
+
+// history.pushState cannot navigate away from about:blank in happy-dom —
+// seed a real origin so SPA-route assertions on window.location.pathname work.
+try {
+    if (window.location.protocol === 'about:') window.location.href = 'http://localhost/';
+} catch (err) {
+    console.log('[domSetup] location seed skipped', err);
+}
