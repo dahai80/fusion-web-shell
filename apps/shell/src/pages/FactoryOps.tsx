@@ -1,3 +1,4 @@
+import { FactoryDashboardStrip } from '@/components/FactoryDashboard';
 import { pushToast } from '@/components/ToastHost';
 import {
     DISCOUNT_KINDS,
@@ -43,7 +44,15 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
  */
 
 type LoadState = 'loading' | 'ready' | 'error';
-type OpsTab = 'orders' | 'board' | 'issues' | 'customers' | 'metrics' | 'pricing' | 'discounts';
+type OpsTab =
+    | 'dashboard'
+    | 'orders'
+    | 'board'
+    | 'issues'
+    | 'customers'
+    | 'metrics'
+    | 'pricing'
+    | 'discounts';
 
 export function FactoryOpsPage() {
     useLang((l) => l.lang);
@@ -117,6 +126,7 @@ export function FactoryOpsPage() {
             <div className="mb-5 flex gap-1 border-b border-border text-sm">
                 {(
                     [
+                        ['dashboard', '工厂仪表盘', 'Dashboard'],
                         ['orders', '订单队列', 'Orders'],
                         ['board', '看板', 'Board'],
                         ['issues', '工单台', 'Issues'],
@@ -148,6 +158,7 @@ export function FactoryOpsPage() {
                 </div>
             ) : null}
 
+            {tab === 'dashboard' ? <FactoryDashboardStrip /> : null}
             {tab === 'orders' ? (
                 <OrdersTab
                     queues={queues}
