@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
 import {
     type AdapterVerdict,
+    DASHBOARD_STREAM_URL,
     type LeaseLifecycle,
     type LeaseState,
     type QuoteCalibration,
-    DASHBOARD_STREAM_URL,
     leaseOf,
     parseDashboardEvent,
     ttlSecondsLeft,
 } from '@/lib/factoryDashboard';
-import { openSseStream, type SseStreamHandle } from '@/lib/sseStream';
+import { type SseStreamHandle, openSseStream } from '@/lib/sseStream';
 import { useAuth } from '@/stores/auth';
 import { t } from '@/stores/lang';
+import { useEffect, useRef, useState } from 'react';
 
 /** Stream wiring for issue #224: opens the gateway dashboard SSE, applies
  *  the typed envelope parser, and degrades honestly when the upstream is
@@ -154,7 +154,9 @@ export function MemoryLeaseMonitor({
                     <DegradedNote surface="MemoryLeaseMonitor" />
                 </div>
             ) : leases.length === 0 ? (
-                <p className="mt-2 text-xs text-text-muted">{t('暂无活跃租约', 'No active leases')}</p>
+                <p className="mt-2 text-xs text-text-muted">
+                    {t('暂无活跃租约', 'No active leases')}
+                </p>
             ) : (
                 <ul className="mt-3 space-y-2">
                     {leases.map((l) => {
@@ -169,7 +171,9 @@ export function MemoryLeaseMonitor({
                                 >
                                     {l.state}
                                 </span>
-                                <span className="font-mono text-xs text-text-secondary">{l.lease_id}</span>
+                                <span className="font-mono text-xs text-text-secondary">
+                                    {l.lease_id}
+                                </span>
                                 <span className="text-text-primary">{l.holder_id}</span>
                                 {typeof l.budget_mb === 'number' ? (
                                     <span className="text-xs text-text-secondary">
@@ -216,7 +220,9 @@ export function AdapterEvalCard({
                     <DegradedNote surface="AdapterEvalCard" />
                 </div>
             ) : verdicts.length === 0 ? (
-                <p className="mt-2 text-xs text-text-muted">{t('暂无评估结论', 'No verdicts yet')}</p>
+                <p className="mt-2 text-xs text-text-muted">
+                    {t('暂无评估结论', 'No verdicts yet')}
+                </p>
             ) : (
                 <table className="mt-3 w-full text-left text-sm">
                     <thead>
@@ -265,7 +271,9 @@ export function QuoteCalibrationCard({
                     <DegradedNote surface="QuoteCalibrationCard" />
                 </div>
             ) : !quote ? (
-                <p className="mt-2 text-xs text-text-muted">{t('暂无校准数据', 'No calibration yet')}</p>
+                <p className="mt-2 text-xs text-text-muted">
+                    {t('暂无校准数据', 'No calibration yet')}
+                </p>
             ) : (
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     <div>
@@ -277,7 +285,9 @@ export function QuoteCalibrationCard({
                         <dd className="font-mono">{Math.round(quote.kv_discount * 100)}%</dd>
                     </div>
                     <div className="col-span-2">
-                        <dt className="text-xs text-text-muted">{t('复杂度系数', 'Complexity coefficients')}</dt>
+                        <dt className="text-xs text-text-muted">
+                            {t('复杂度系数', 'Complexity coefficients')}
+                        </dt>
                         <dd className="mt-1 flex gap-2 font-mono text-xs">
                             <span className="rounded-full bg-bg-muted px-2 py-0.5">
                                 low {quote.complexity.low}

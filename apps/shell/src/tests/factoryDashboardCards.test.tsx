@@ -58,9 +58,7 @@ describe('AdapterEvalCard', () => {
         const html = await render(
             <AdapterEvalCard
                 degraded={false}
-                verdicts={[
-                    { adapter_id: 'qwen3-14b', pass_rate: 0.92, waste: 0.03, p95_ms: 1420 },
-                ]}
+                verdicts={[{ adapter_id: 'qwen3-14b', pass_rate: 0.92, waste: 0.03, p95_ms: 1420 }]}
             />
         );
         expect(html).toContain('qwen3-14b');
@@ -79,7 +77,11 @@ describe('QuoteCalibrationCard', () => {
         const html = await render(
             <QuoteCalibrationCard
                 degraded={false}
-                quote={{ p80_anchor: 12.5, complexity: { low: 1.0, mid: 1.4, high: 2.1 }, kv_discount: 0.15 }}
+                quote={{
+                    p80_anchor: 12.5,
+                    complexity: { low: 1.0, mid: 1.4, high: 2.1 },
+                    kv_discount: 0.15,
+                }}
             />
         );
         expect(html).toContain('12.5');

@@ -1,3 +1,4 @@
+import { FactoryDashboardStrip } from '@/components/FactoryDashboard';
 import { pushToast } from '@/components/ToastHost';
 import {
     DISCOUNT_KINDS,
@@ -28,7 +29,6 @@ import {
 } from '@/lib/factoryBoard';
 import { t, useLang } from '@/stores/lang';
 import { EmptyState } from '@fusion/web-ui';
-import { FactoryDashboardStrip } from '@/components/FactoryDashboard';
 import { AlertTriangle, ClipboardList, Gauge, RefreshCw, Tag, Users } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 
@@ -44,7 +44,15 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
  */
 
 type LoadState = 'loading' | 'ready' | 'error';
-type OpsTab = 'dashboard' | 'orders' | 'board' | 'issues' | 'customers' | 'metrics' | 'pricing' | 'discounts';
+type OpsTab =
+    | 'dashboard'
+    | 'orders'
+    | 'board'
+    | 'issues'
+    | 'customers'
+    | 'metrics'
+    | 'pricing'
+    | 'discounts';
 
 export function FactoryOpsPage() {
     useLang((l) => l.lang);

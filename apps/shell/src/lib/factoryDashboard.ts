@@ -58,7 +58,10 @@ export function parseDashboardEvent(data: string): DashboardEventV1 | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const ev = raw as Record<string, unknown>;
     if (ev.schema_version !== '1.0.0') return null;
-    if (typeof ev.event_type !== 'string' || !EVENT_TYPES.includes(ev.event_type as DashboardEventType)) {
+    if (
+        typeof ev.event_type !== 'string' ||
+        !EVENT_TYPES.includes(ev.event_type as DashboardEventType)
+    ) {
         return null;
     }
     if (typeof ev.ts !== 'string' || !ev.ts) return null;
@@ -95,7 +98,10 @@ export function leaseOf(payload: Record<string, unknown>): LeaseState | null {
 }
 
 /** Seconds left on a lease TTL; expired floors to 0, missing expiry is null. */
-export function ttlSecondsLeft(expiresAtMs: number | null | undefined, nowMs: number): number | null {
+export function ttlSecondsLeft(
+    expiresAtMs: number | null | undefined,
+    nowMs: number
+): number | null {
     if (typeof expiresAtMs !== 'number') return null;
     return Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
 }

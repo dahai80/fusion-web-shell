@@ -32,14 +32,23 @@ describe('parseDashboardEvent', () => {
 
     it('rejects unknown event_type, wrong schema_version, bad JSON', () => {
         const base = { schema_version: '1.0.0', ts: '2026-12-14T10:00:00Z', source: 'x' };
-        expect(parseDashboardEvent(JSON.stringify({ ...base, event_type: 'other', payload: {} }))).toBeNull();
+        expect(
+            parseDashboardEvent(JSON.stringify({ ...base, event_type: 'other', payload: {} }))
+        ).toBeNull();
         expect(
             parseDashboardEvent(
-                JSON.stringify({ ...base, schema_version: '2.0', event_type: 'lease.state', payload: {} })
+                JSON.stringify({
+                    ...base,
+                    schema_version: '2.0',
+                    event_type: 'lease.state',
+                    payload: {},
+                })
             )
         ).toBeNull();
         expect(parseDashboardEvent('not json')).toBeNull();
-        expect(parseDashboardEvent(JSON.stringify({ ...base, event_type: 'lease.state' }))).toBeNull();
+        expect(
+            parseDashboardEvent(JSON.stringify({ ...base, event_type: 'lease.state' }))
+        ).toBeNull();
     });
 });
 
