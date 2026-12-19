@@ -45,6 +45,18 @@ Fusion 统一前端宿主（union-web host）—— fusion-* 系列模块的统�
 - 运行：`python3 e2e/quality_gate_e2e.py --repeat 30`。输出 `docs/quality-bar-baseline.md` 和 git 忽略的 `e2e/artifacts/quality/<run-id>/report.json` 及截图；有失败时非零退出
 - 该 issue 是常驻门禁：每次可发布候选都要重跑并附上最新证据，不是一次性回归报告
 
+生产环境在密码校验前要求 CAPTCHA，禁止识别或绕过。自动化验收通过独立 SSH 隧道使用 identity 一次性 ticket 链，以下值仅从进程环境注入，不写入命令、报告、issue 或仓库：
+
+- `FUSION_QUALITY_IDENTITY_URL`：隧道内可达的 identity 地址
+- `FUSION_QUALITY_SERVICE_TOKEN`：`/api/v1/auth/ticket/service` 使用的原始 service token，不是 service-account JWT
+- `FUSION_QUALITY_USER_ID`：已存在的 identity 管理员 subject，例如 `usr_admin`
+- `FUSION_QUALITY_TENANT_ID`：租户，通常为 `default`
+- `FUSION_QUALITY_GATEWAY_REVISION`：准确部署源码版本；无法确认时记录二进制 SHA-256 并明确源码版本未知
+
+导出变量后示例：`python3 e2e/quality_gate_e2e.py --base http://127.0.0.1:12532 --repeat 1 --report /tmp/quality-production.md`。SSO 模式下套件创建真实 `viewer` 身份成员，换取非管理员 shell 会话，执行拒绝操作及副作用检查，最后删除成员关系。SSO 配置不完整时立即失败，不再退回会被 CAPTCHA 拒绝的密码登录。此路径覆盖 ticket 交换和浏览器会话恢复，不等于交互式 CAPTCHA 或完整门户跳转验收。单次运行完整生成报告后再执行 `--repeat 30`。配置回归测试：`python3 -m unittest e2e.test_quality_gate -v`。
+
+默认报告路径是已提交的本地基线。生产验收必须指定独立 `--report`，保留对应 `e2e/evidence/quality-baseline-<run-id>.json`，禁止把本地证据标成生产证据。报告未覆盖时，流式恢复/取消持久化、产物交接、每个变更路由及交互式 CAPTCHA/门户 SSO 仍是未关闭的验收项。
+
 ## 宿主 GUI 升级（issue #24，fusion-all-gui-1020 §5）
 
 - **⌘K 命令面板（G4/C1）** — 全局浮层（`⌘K` / `Ctrl+K`），三源聚合：导航（模块 + 子页深链）、快速执行（新建工作流 / 运行图 / 加载模型，仅对已授权模块显示）、跨模块搜索（manifest `searchProviders`，`GET <endpoint>?q=<query>` → `{items:[{title, route?}]}`，防抖、单 provider 失败隔离）。

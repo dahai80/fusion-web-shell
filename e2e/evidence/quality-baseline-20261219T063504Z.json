@@ -1,0 +1,491 @@
+{
+    "run_id": "20261219T063504Z",
+    "generated_at": "2026-12-19T06:38:41.084863+00:00",
+    "completed": 23,
+    "total": 25,
+    "sections": {
+        "truth": [
+            {
+                "name": "registry readable",
+                "ok": true,
+                "detail": "n=8"
+            },
+            {
+                "name": "hidden business modules absent from nav",
+                "ok": true,
+                "detail": "leaked=[]"
+            },
+            {
+                "name": "empty ai-speech group dropped",
+                "ok": true,
+                "detail": "groups=[]"
+            },
+            {
+                "name": "registry health agrees with route reachability",
+                "ok": true,
+                "detail": "no mismatch"
+            }
+        ],
+        "authz": [
+            {
+                "name": "unauthenticated GET /api/v1/shell/manifests rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated GET /api/v1/shell/me rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated GET /api/v1/shell/users rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated user create rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "no ghost user persisted after denied create",
+                "ok": true,
+                "detail": "n_users=1"
+            },
+            {
+                "name": "wrong-role identity fixture issues non-admin shell session",
+                "ok": true,
+                "detail": "identity_status=201 session_status=200 roles=['viewer']"
+            },
+            {
+                "name": "viewer denied GET /api/v1/shell/users",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer denied GET /api/v1/shell/roles",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer cannot create admin user",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer cannot mutate menu permissions",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "no privilege-escalated user persisted",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "viewer sees RBAC-filtered registry",
+                "ok": true,
+                "detail": "status=200 n=8"
+            },
+            {
+                "name": "identity fixture membership removed",
+                "ok": true,
+                "detail": "status=200"
+            }
+        ],
+        "core": [
+            {
+                "name": "core interaction sweep",
+                "ok": false,
+                "detail": "Page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:12432/\", waiting until \"domcontentloaded\"\n"
+            }
+        ],
+        "frontend": [
+            {
+                "name": "rail landmark has accessible nav",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "dock icons expose aria-label",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "no horizontal overflow at 1440px",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "focus visible on rail icon",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "reduced-motion: no tilt on hover",
+                "ok": true,
+                "detail": "tilted=0"
+            }
+        ],
+        "entry": [
+            {
+                "name": "captcha surface recorded",
+                "ok": true,
+                "detail": "elements=0"
+            },
+            {
+                "name": "sample 01: login/reload/deep-link/logout",
+                "ok": false,
+                "detail": "30.2s logout_ok=False auth_redirects=6 auth_present=True"
+            }
+        ]
+    },
+    "console_errors": [],
+    "http_failures": [
+        "Page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:12432/\", waiting until \"domcontentloaded\"\n"
+    ],
+    "base": "http://127.0.0.1:12432",
+    "build_sha": "f1d0de900f715f569c79b46f7c60272c9fd89cd7",
+    "gateway_config_revision": "fusion-vps gateway binary sha256 b69f5e971f1e6554bb3804b8a6880d7e2318fb89e8e07564c9e749d3608232b2; source revision not embedded",
+    "manifest_digest": "f23f822e22e1ae27421832b05e12971c121eb6325028e72a4dd6fa170757f7e4",
+    "modules": [
+        {
+            "id": "fusion-office-documents",
+            "title": "Documents",
+            "title_en": "Documents",
+            "version": "1.0.0",
+            "path": "/office/documents",
+            "icon": "FileText",
+            "entry": "/shell/fusion-office-documents/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11485",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 1,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:36.154163054+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-spreadsheet",
+            "title": "Spreadsheet",
+            "title_en": "Spreadsheet",
+            "version": "1.0.0",
+            "path": "/office/spreadsheet",
+            "icon": "Table2",
+            "entry": "/shell/fusion-office-spreadsheet/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11486",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 2,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:36.155130294+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-presentation",
+            "title": "Presentation",
+            "title_en": "Presentation",
+            "version": "1.0.0",
+            "path": "/office/presentation",
+            "icon": "Presentation",
+            "entry": "/shell/fusion-office-presentation/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11487",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 3,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:36.156807186+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-pdf",
+            "title": "PDF",
+            "title_en": "PDF",
+            "version": "1.0.0",
+            "path": "/office/pdf",
+            "icon": "FileSearch",
+            "entry": "/shell/fusion-office-pdf/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11488",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 4,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:36.158422598+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-pm",
+            "title": "Projects",
+            "title_en": "Projects",
+            "version": "1.0.0",
+            "path": "/office/pm",
+            "icon": "SquareKanban",
+            "entry": "/shell/fusion-office-pm/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11489",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 5,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:36.159989787+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-admin",
+            "title": "管理控制台",
+            "title_en": "Admin Console",
+            "version": "0.9.33",
+            "path": "/admin",
+            "entry": "/admin/",
+            "health": "/healthz",
+            "backend": "gateway",
+            "devices": ["desktop"],
+            "category": "governance",
+            "sort": 20,
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:31.306446006+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-cowork",
+            "title": "Cowork",
+            "title_en": "Cowork",
+            "version": "0.1.1",
+            "path": "/cowork",
+            "icon": "GitBranch",
+            "entry": "/shell/fusion-cowork/",
+            "health": "http://127.0.0.1:11432/shell/fusion-cowork/health",
+            "backend": "http://127.0.0.1:11432/shell/fusion-cowork/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "platform",
+            "upstream": "http://127.0.0.1:11461",
+            "searchProviders": [
+                {
+                    "id": "cowork",
+                    "label": "工作流/运行/空间",
+                    "label_en": "Workflows/Runs/Modules",
+                    "endpoint": "/shell/fusion-cowork/api/search"
+                }
+            ],
+            "pages": [
+                {
+                    "route": "/home",
+                    "title": "首页",
+                    "title_en": "Home",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/workflows",
+                    "title": "工作流",
+                    "title_en": "Workflows",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/delegate",
+                    "title": "AI 委托",
+                    "title_en": "Delegate",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/canvas",
+                    "title": "画布",
+                    "title_en": "Canvas",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/runs",
+                    "title": "运行记录",
+                    "title_en": "Runs",
+                    "tier": "primary",
+                    "landmark": "Results"
+                },
+                {
+                    "route": "/workitems",
+                    "title": "任务账单",
+                    "title_en": "Task bill",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/sessions",
+                    "title": "会话",
+                    "title_en": "Sessions",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/spaces",
+                    "title": "协作空间",
+                    "title_en": "Spaces",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/approvals",
+                    "title": "审批",
+                    "title_en": "Approvals",
+                    "tier": "primary",
+                    "landmark": "Results"
+                },
+                {
+                    "route": "/admin",
+                    "title": "管理台",
+                    "title_en": "Admin",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/m",
+                    "title": "移动端",
+                    "title_en": "Mobile",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/skills",
+                    "title": "技能",
+                    "title_en": "Skills",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/extensions",
+                    "title": "扩展",
+                    "title_en": "Extensions",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/wizard",
+                    "title": "Onboarding 向导",
+                    "title_en": "Onboarding Wizard",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/permissions",
+                    "title": "权限规则",
+                    "title_en": "Permissions",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/benchmark",
+                    "title": "基准测试",
+                    "title_en": "Benchmark",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/system",
+                    "title": "系统",
+                    "title_en": "System",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/team",
+                    "title": "团队",
+                    "title_en": "Team",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/capabilities",
+                    "title": "能力市场",
+                    "title_en": "Capabilities",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/voice",
+                    "title": "语音面板",
+                    "title_en": "Voice",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/governance",
+                    "title": "治理",
+                    "title_en": "Governance",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/pipeline",
+                    "title": "交付管线",
+                    "title_en": "Pipeline",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/demand",
+                    "title": "需求引擎",
+                    "title_en": "Demand",
+                    "tier": "primary",
+                    "landmark": "Build"
+                }
+            ],
+            "notifications": [
+                {
+                    "id": "approvals",
+                    "label": "审批",
+                    "label_en": "Approvals",
+                    "endpoint": "/shell/fusion-cowork/api/notifications/approvals",
+                    "kind": "approvals"
+                },
+                {
+                    "id": "runs",
+                    "label": "终态运行",
+                    "label_en": "Terminal runs",
+                    "endpoint": "/shell/fusion-cowork/api/notifications/runs",
+                    "kind": "runs"
+                }
+            ],
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:31.309009169+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-ops",
+            "title": "Ops Reports",
+            "title_en": "Ops Reports",
+            "path": "/ops",
+            "entry": "/shell/fusion-ops/",
+            "health": "/healthz",
+            "devices": ["desktop"],
+            "category": "governance",
+            "upstream": "http://127.0.0.1:11400",
+            "status": "online",
+            "last_heartbeat": "2026-12-19T14:35:35.833828992+08:00",
+            "registered": true,
+            "unreachable": false
+        }
+    ],
+    "module_inventory": {
+        "total": 8,
+        "registered": 8
+    },
+    "evidence": "/Users/dahai/fusion/fusion-web-shell/e2e/artifacts/quality/20261219T063504Z",
+    "harness_completed": false
+}

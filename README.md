@@ -99,6 +99,18 @@ Gateway-side APIs (session, RBAC, manifest registry, static hosting) live in `fu
 
 Run: `python3 e2e/quality_gate_e2e.py --repeat 30` (artifacts in `e2e/artifacts/quality/<run-id>/`, git-ignored). The issue stays open for recurring evidence; each run must reuse the same manifest inventory or record additions/removals.
 
+Production instances normally require CAPTCHA before password verification. Do not decode or bypass it. Run automated acceptance through an isolated SSH tunnel and the sanctioned identity ticket flow instead. Provide these values in the process environment; never put them in commands, reports, issues, or committed files:
+
+- `FUSION_QUALITY_IDENTITY_URL`: identity base URL reachable through the tunnel.
+- `FUSION_QUALITY_SERVICE_TOKEN`: the raw identity service token used by `/api/v1/auth/ticket/service`, not a service-account JWT.
+- `FUSION_QUALITY_USER_ID`: the existing identity administrator subject, for example `usr_admin`.
+- `FUSION_QUALITY_TENANT_ID`: the tenant, normally `default`.
+- `FUSION_QUALITY_GATEWAY_REVISION`: exact deployed source revision, or the binary SHA-256 plus an explicit statement that its source revision is unknown.
+
+Example invocation after exporting those variables: `python3 e2e/quality_gate_e2e.py --base http://127.0.0.1:12532 --repeat 1 --report /tmp/quality-production.md`. When SSO is configured, the suite mints one-time tickets, creates a disposable identity member with role `viewer`, verifies the resulting non-admin shell session and denial side effects, then removes the membership. Partial SSO configuration fails immediately instead of falling back to CAPTCHA-gated password login. This exercises ticket exchange and browser session restoration, not the interactive CAPTCHA or full portal redirect. Increase to `--repeat 30` only after a one-sample run completes and writes final evidence. Run the focused SSO/configuration tests with `python3 -m unittest e2e.test_quality_gate -v`.
+
+The default report path is the committed local baseline. Production runs must use a separate `--report` path and preserve their generated `e2e/evidence/quality-baseline-<run-id>.json`; never relabel local evidence as production acceptance. Full streaming recovery/cancel persistence, artifact handoff, every mutation route, and interactive CAPTCHA/portal SSO remain explicit acceptance requirements when absent from a report.
+
 ## Host GUI Upgrade (issue #24, fusion-all-gui-1020 §5)
 
 - **⌘K command palette (G4/C1)** — global overlay (`⌘K` / `Ctrl+K`), three aggregated sources: navigation (modules + sub-page deep links), quick actions (new workflow / run graph / load model, only for granted modules), and cross-module search via manifest `searchProviders` (`GET <endpoint>?q=<query>` → `{items:[{title, route?}]}`, debounced, per-provider failure isolation).
