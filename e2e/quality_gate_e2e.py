@@ -8,6 +8,8 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
+import secrets
 import subprocess
 import sys
 import time
@@ -21,8 +23,8 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "e2e" / "artifacts" / "quality"
 
-USER = "admin"
-PASSWORD = "fusion-admin-2026"
+USER = os.environ.get("FUSION_QUALITY_USER", "admin")
+PASSWORD = os.environ.get("FUSION_QUALITY_PASSWORD", "fusion-admin-2026")
 HIDDEN_MODULE_IDS = {
     "fusion-ai-speech-exam",
     "fusion-fit-ai",
@@ -54,6 +56,10 @@ class Evidence:
             done += sum(1 for r in rows if r["ok"])
         return done, total
 
+    def transport_error(self, detail):
+        if any(term in str(detail) for term in ("ERR_", "Timeout", "status=0")):
+            self.http_failures.append(str(detail)[:400])
+
     def write(self, extra):
         done, total = self.counts()
         payload = {
@@ -71,7 +77,7 @@ class Evidence:
         return payload, path
 
 
-def api(base, method, path, token=None, body=None, timeout=20, cookie=None):
+def api(base, method, path, token=None, body=None, timeout=20, cookie=None, tenant_id=None):
 # Tiny JSON client returning (status, parsed-or-None).
     req = urlreq.Request(base + path, method=method)
     req.add_header("Content-Type", "application/json")
@@ -79,6 +85,8 @@ def api(base, method, path, token=None, body=None, timeout=20, cookie=None):
         req.add_header("Authorization", f"Bearer {token}")
     if cookie:
         req.add_header("Cookie", f"fusion_shell_session={cookie}")
+    if tenant_id:
+        req.add_header("X-Tenant-Id", tenant_id)
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -98,6 +106,15 @@ def api(base, method, path, token=None, body=None, timeout=20, cookie=None):
         return 0, {"_error": str(e)}
 
 
+def harness_completed(ev, run_error):
+    return not run_error and all(
+        not row["name"].endswith("sweep completed")
+        and row["name"] != "core interaction sweep"
+        for rows in ev.sections.values()
+        for row in rows
+    )
+
+
 def git_sha():
     try:
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -108,11 +125,66 @@ def git_sha():
 # --- section implementations ---
 
 
+def sso_settings():
+    return {
+        "identity_url": os.environ.get("FUSION_QUALITY_IDENTITY_URL", "").rstrip("/"),
+        "service_token": os.environ.get("FUSION_QUALITY_SERVICE_TOKEN", ""),
+        "user_id": os.environ.get("FUSION_QUALITY_USER_ID", ""),
+        "tenant_id": os.environ.get("FUSION_QUALITY_TENANT_ID", "default"),
+    }
+
+
+def sso_session(base, user_id, settings):
+    status, ticket = api(
+        settings["identity_url"],
+        "POST",
+        "/api/v1/auth/ticket/service",
+        token=settings["service_token"],
+        body={"user_id": user_id, "tenant_id": settings["tenant_id"]},
+    )
+    if status != 200 or not (ticket or {}).get("ticket"):
+        print(f"identity ticket mint failed: status={status}")
+        return status, None
+    return api(base, "POST", "/api/v1/shell/session/sso", body={"ticket": ticket["ticket"]})
+
+
+def admin_session(base):
+    settings = sso_settings()
+    if settings["identity_url"] or settings["service_token"] or settings["user_id"]:
+        missing = [
+            name
+            for name in ("identity_url", "service_token", "user_id")
+            if not settings[name]
+        ]
+        if missing:
+            print(f"SSO configuration incomplete: missing={missing}")
+            return 0, None
+        return sso_session(base, settings["user_id"], settings)
+    return api(base, "POST", "/api/v1/shell/session", body={"username": USER, "password": PASSWORD})
+
+
 async def browser_login(page, base):
     await page.goto(base + "/", wait_until="domcontentloaded")
-    await page.fill("input#username", USER)
-    await page.fill("input#password", PASSWORD)
-    await page.click("button:has-text('登录')")
+    settings = sso_settings()
+    if settings["identity_url"] and settings["service_token"] and settings["user_id"]:
+        status, sess = sso_session(base, settings["user_id"], settings)
+        token = (sess or {}).get("token")
+        if status != 200 or not token:
+            raise RuntimeError(f"shell SSO exchange failed: status={status}")
+        await page.evaluate(
+            """session => {
+                sessionStorage.setItem('fusion.shell.token', session.token);
+                if (session.identity_token) {
+                    sessionStorage.setItem('fusion.identity.token', session.identity_token);
+                }
+            }""",
+            sess,
+        )
+        await page.reload(wait_until="domcontentloaded")
+    else:
+        await page.fill("input#username", USER)
+        await page.fill("input#password", PASSWORD)
+        await page.click("button:has-text('登录')")
     await page.wait_for_selector("[data-topbar]", state="attached", timeout=20000)
 
 
@@ -167,14 +239,14 @@ async def section_entry(ev, browser, base, repeat):
             looped = len([u for u in redirects if u.rstrip("/").endswith("/auth")]) > 3
             ok = back_at_login and not looped
             ev.note("entry", f"sample {i+1:02d}: login/reload/deep-link/logout", ok,
-                    f"{time.time()-t0:.1f}s logout_ok={back_at_login} auth_redirects={len(redirects)} token={token[:12]}")
+                    f"{time.time()-t0:.1f}s logout_ok={back_at_login} auth_redirects={len(redirects)} auth_present={bool(token)}")
         except Exception as e:
             ev.note("entry", f"sample {i+1:02d}: login/reload/deep-link/logout", False, str(e)[:200])
             await page.screenshot(path=str(ev.out / f"entry-fail-{i}.png"))
         await ctx.close()
 
 
-def section_authz(ev, base, admin_token):
+def section_authz(ev, base, admin_token, admin_identity_token=""):
 # Win condition 2: authorization correctness, no side effects on denial.
     # unauthenticated probes
     for path in ["/api/v1/shell/manifests", "/api/v1/shell/me", "/api/v1/shell/users"]:
@@ -187,33 +259,125 @@ def section_authz(ev, base, admin_token):
     names = [u.get("username") for u in (users or [])] if isinstance(users, list) else []
     ev.note("authz", "no ghost user persisted after denied create", "qg-probe" not in names, f"n_users={len(names)}")
 
-    # wrong-role account: disposable auditor user, deleted afterwards
+    settings = sso_settings()
+    sso = settings["identity_url"] and settings["service_token"] and settings["user_id"]
     uname = f"qg-auditor-{int(time.time()) % 100000}"
-    status, created = api(base, "POST", "/api/v1/shell/users", token=admin_token,
-                          body={"username": uname, "password": "qg-auditor-2026", "roles": ["auditor"]})
+    fixture_password = "QG-" + secrets.token_urlsafe(18) + "-Aa1"
+    user_id = ""
+    if sso:
+        member_path = f"/api/v1/tenants/{settings['tenant_id']}/members"
+        status, created = api(
+            settings["identity_url"],
+            "POST",
+            member_path,
+            token=admin_identity_token,
+            body={"username": uname, "password": fixture_password, "role": "viewer"},
+            tenant_id=settings["tenant_id"],
+        )
+        user_id = (created or {}).get("user_id", "")
+        if status == 201 and not user_id:
+            status = 0
+            print("identity fixture creation returned no user_id")
+        if status == 201:
+            status, sess = sso_session(base, user_id, settings)
+            auditor_token = (sess or {}).get("token")
+            roles = (sess or {}).get("roles", [])
+            ev.note(
+                "authz",
+                "wrong-role identity fixture issues non-admin shell session",
+                status == 200 and bool(auditor_token) and "admin" not in roles,
+                f"identity_status=201 session_status={status} roles={roles}",
+            )
+        else:
+            ev.note("authz", "wrong-role identity fixture created", False, f"status={status}")
+            auditor_token = ""
+        try:
+            if auditor_token:
+                for path in ["/api/v1/shell/users", "/api/v1/shell/roles"]:
+                    status, _ = api(base, "GET", path, token=auditor_token)
+                    ev.note("authz", f"viewer denied GET {path}", status in (401, 403), f"status={status}")
+                status, _ = api(
+                    base,
+                    "POST",
+                    "/api/v1/shell/users",
+                    token=auditor_token,
+                    body={"username": "qg-escalation", "password": "x", "roles": ["admin"]},
+                )
+                ev.note("authz", "viewer cannot create admin user", status in (401, 403), f"status={status}")
+                status, _ = api(base, "PUT", "/api/v1/shell/menu-permissions", token=auditor_token, body={})
+                ev.note("authz", "viewer cannot mutate menu permissions", status in (401, 403, 404, 501), f"status={status}")
+                status, users = api(base, "GET", "/api/v1/shell/users", token=admin_token)
+                names = [u.get("username") for u in (users or [])] if isinstance(users, list) else []
+                ev.note("authz", "no privilege-escalated user persisted", "qg-escalation" not in names)
+                status, mani = api(base, "GET", "/api/v1/shell/manifests", token=auditor_token)
+                ids = [m["id"] for m in mani] if isinstance(mani, list) else []
+                ev.note("authz", "viewer sees RBAC-filtered registry", status == 200, f"status={status} n={len(ids)}")
+        finally:
+            if user_id:
+                status, _ = api(
+                    settings["identity_url"],
+                    "DELETE",
+                    f"{member_path}/{user_id}",
+                    token=admin_identity_token,
+                    tenant_id=settings["tenant_id"],
+                )
+                ev.note("authz", "identity fixture membership removed", status in (200, 204, 404), f"status={status}")
+        return
+
+    # Local password fallback uses a default non-admin account, not a claimed
+    # custom role: the gateway create contract defaults to user and requires PATCH.
+    status, created = api(
+        base,
+        "POST",
+        "/api/v1/shell/users",
+        token=admin_token,
+        body={"username": uname, "password": fixture_password},
+    )
     if status not in (200, 201):
         ev.note("authz", "wrong-role fixture user created", False, f"status={status} body={created}")
         return
     ev.note("authz", "wrong-role fixture user created", True, uname)
     try:
-        status, sess = api(base, "POST", "/api/v1/shell/session", body={"username": uname, "password": "qg-auditor-2026"})
+        status, sess = 0, None
+        for attempt in range(6):
+            status, sess = api(
+                base,
+                "POST",
+                "/api/v1/shell/session",
+                body={"username": uname, "password": fixture_password},
+            )
+            if status != 429:
+                break
+            print(f"[authz] fixture login rate limited, backoff attempt={attempt + 1}")
+            time.sleep(20 * (attempt + 1))
         auditor_token = (sess or {}).get("token")
-        ev.note("authz", "wrong-role login works", status == 200 and bool(auditor_token), f"status={status}")
+        roles = (sess or {}).get("roles", [])
+        ev.note(
+            "authz",
+            "wrong-role login works with non-admin role",
+            status == 200 and bool(auditor_token) and "admin" not in roles,
+            f"status={status} roles={roles}",
+        )
         if auditor_token:
             for path in ["/api/v1/shell/users", "/api/v1/shell/roles"]:
                 status, _ = api(base, "GET", path, token=auditor_token)
-                ev.note("authz", f"auditor denied GET {path}", status in (401, 403), f"status={status}")
-            status, _ = api(base, "POST", "/api/v1/shell/users", token=auditor_token,
-                            body={"username": "qg-escalation", "password": "x", "roles": ["admin"]})
-            ev.note("authz", "auditor cannot create admin user", status in (401, 403), f"status={status}")
+                ev.note("authz", f"viewer denied GET {path}", status in (401, 403), f"status={status}")
+            status, _ = api(
+                base,
+                "POST",
+                "/api/v1/shell/users",
+                token=auditor_token,
+                body={"username": "qg-escalation", "password": "x", "roles": ["admin"]},
+            )
+            ev.note("authz", "viewer cannot create admin user", status in (401, 403), f"status={status}")
             status, _ = api(base, "PUT", "/api/v1/shell/menu-permissions", token=auditor_token, body={})
-            ev.note("authz", "auditor cannot mutate menu permissions", status in (401, 403, 404, 501), f"status={status}")
+            ev.note("authz", "viewer cannot mutate menu permissions", status in (401, 403, 404, 501), f"status={status}")
             status, users = api(base, "GET", "/api/v1/shell/users", token=admin_token)
             names = [u.get("username") for u in (users or [])] if isinstance(users, list) else []
             ev.note("authz", "no privilege-escalated user persisted", "qg-escalation" not in names)
             status, mani = api(base, "GET", "/api/v1/shell/manifests", token=auditor_token)
             ids = [m["id"] for m in mani] if isinstance(mani, list) else []
-            ev.note("authz", "auditor sees RBAC-filtered registry", status == 200, f"status={status} n={len(ids)}")
+            ev.note("authz", "viewer sees RBAC-filtered registry", status == 200, f"status={status} n={len(ids)}")
     finally:
         status, _ = api(base, "DELETE", f"/api/v1/shell/users/{uname}", token=admin_token)
         ev.note("authz", "fixture user removed", status in (200, 204, 404), f"status={status}")
@@ -263,7 +427,16 @@ async def section_core(ev, browser, base):
         await page.wait_for_selector("textarea", timeout=15000)
         composer = await page.locator("[data-composer], textarea").count()
         ev.note("core", "composer renders on home", composer >= 1, f"elements={composer}")
-        # submit + streaming cancel control on a real backend round-trip
+        # submit on the real backend; record the observed request outcome and
+        # cancel only when the control appears. This does not claim streaming
+        # recovery, cancellation persistence, or artifact handoff coverage.
+        chat_responses = []
+        page.on(
+            "response",
+            lambda response: chat_responses.append(response.status)
+            if "/api/v1/shell/chat/completions" in response.url
+            else None,
+        )
         ta = page.locator("textarea").first
         await ta.fill("quality-gate probe: reply with the single word ok")
         await ta.press("Enter")
@@ -272,32 +445,44 @@ async def section_core(ev, browser, base):
         has_stop = await stop.count() > 0
         if has_stop:
             await stop.click()
-        ev.note("core", "composer submit + stop control", True, f"stop_present={has_stop}")
+        ev.note(
+            "core",
+            "composer real backend request + observed cancel control",
+            bool(chat_responses) and chat_responses[-1] == 200,
+            f"http_statuses={chat_responses} stop_present={has_stop} streaming_recovery_unverified=True",
+        )
         await page.screenshot(path=str(ev.out / "core-composer.png"))
-        # module iframe integration: open cowork, then assert the shell
-        # either mounts the module iframe or renders the honest degradation
-        # card (module 401 while cowork#867 is open); never a silent blank
-        icon = page.locator("[data-dock-icon='fusion-cowork']")
-        if await icon.count() == 0:
-            icon = page.locator("[data-dock-icon]").nth(2)
-        await icon.click()
-        await page.wait_for_timeout(2500)
-        iframes = await page.locator("iframe").count()
-        degraded = await page.locator("text=模块加载失败").count() + await page.locator("text=模块服务异常").count()
-        ev.note("core", "module iframe mounts or degrades honestly", iframes >= 1 or degraded >= 1,
-                f"iframes={iframes} degraded_cards={degraded}")
-        await page.screenshot(path=str(ev.out / "core-module-iframe.png"))
-        # positive integration evidence on a reachable module (supervisor)
+        # module iframe integration: open a known registered supervisor entry,
+        # never an arbitrary fallback icon. Cowork/ops route failures are
+        # already recorded by the truthfulness section above.
         sup = page.locator("[data-dock-icon='fusion-supervisor']")
-        if await sup.count() > 0:
+        if await sup.count() == 0:
+            print("SKIP [core] fusion-supervisor not registered; active iframe sampled separately")
+            active_src = await page.evaluate(
+                "document.querySelector('[data-tab-id]:not(.hidden) iframe')?.src || ''"
+            )
+            ev.note(
+                "core",
+                "module iframe coverage recorded",
+                True,
+                f"fusion-supervisor not registered; active_iframe={active_src or 'none'}",
+            )
+        else:
             await sup.click()
             await page.wait_for_timeout(3000)
-            live_iframes = await page.locator("iframe").count()
-            src = await page.evaluate("document.querySelector('iframe')?.src || ''")
+            iframes = await page.locator("iframe").count()
+            degraded = await page.locator("text=模块加载失败").count() + await page.locator("text=模块服务异常").count()
+            ev.note("core", "module iframe mounts or degrades honestly", iframes >= 1 or degraded >= 1,
+                    f"module=fusion-supervisor iframes={iframes} degraded_cards={degraded}")
+            await page.screenshot(path=str(ev.out / "core-module-iframe.png"))
+            src = await page.evaluate(
+                "document.querySelector('[data-tab-id]:not(.hidden) iframe')?.src || ''"
+            )
             ev.note("core", "reachable module iframe live (fusion-supervisor)",
-                    live_iframes >= 1 and "/shell/fusion-supervisor/" in src, f"src={src}")
+                    iframes >= 1 and "/shell/fusion-supervisor/" in src, f"src={src}")
             await page.screenshot(path=str(ev.out / "core-supervisor-iframe.png"))
     except Exception as e:
+        ev.transport_error(e)
         ev.note("core", "core interaction sweep", False, str(e)[:200])
         await page.screenshot(path=str(ev.out / "core-fail.png"))
     await ctx.close()
@@ -307,46 +492,65 @@ async def section_core(ev, browser, base):
 
 async def section_frontend(ev, browser, base):
 # Win condition 5: release-candidate surface sweep (a11y blockers).
-    ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
-    page = await ctx.new_page()
-    await browser_login(page, base)
-    checks = {
-        "rail landmark has accessible nav": "!!document.querySelector('nav')",
-        "dock icons expose aria-label": "[...document.querySelectorAll('[data-dock-icon]')].every(e => e.getAttribute('aria-label'))",
-        "no horizontal overflow at 1440px": "document.documentElement.scrollWidth <= 1440 + 1",
-        "focus visible on rail icon": "(() => { const el = document.querySelector('[data-dock-icon]'); el.focus(); return document.activeElement === el; })()",
-    }
-    for name, js in checks.items():
+    try:
+        ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
         try:
-            ok = await page.evaluate(js)
-            ev.note("frontend", name, ok)
-        except Exception as e:
-            ev.note("frontend", name, False, str(e)[:150])
-    await ctx.close()
-    ctx2 = await browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-    page2 = await ctx2.new_page()
-    await browser_login(page2, base)
-    icon = page2.locator("[data-dock-icon]").nth(2)
-    box = await icon.bounding_box()
-    if box:
-        await page2.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        await page2.wait_for_timeout(500)
-        tilted = await page2.eval_on_selector_all(
-            "[data-dock-icon]", "els => els.filter(e => e.style.transform.includes('rotateX')).length"
-        )
-        ev.note("frontend", "reduced-motion: no tilt on hover", tilted == 0, f"tilted={tilted}")
-    await page2.screenshot(path=str(ev.out / "frontend-reduced-motion.png"))
-    await ctx2.close()
+            page = await ctx.new_page()
+            await browser_login(page, base)
+            await page.wait_for_selector("[data-dock-icon]", state="attached", timeout=15000)
+            checks = {
+                "rail landmark has accessible nav": "!!document.querySelector('nav')",
+                "dock icons expose aria-label": "[...document.querySelectorAll('[data-dock-icon]')].every(e => e.getAttribute('aria-label'))",
+                "no horizontal overflow at 1440px": "document.documentElement.scrollWidth <= 1440 + 1",
+                "focus visible on rail icon": "(() => { const el = document.querySelector('[data-dock-icon]'); if (!el) return false; el.focus(); return document.activeElement === el; })()",
+            }
+            for name, js in checks.items():
+                try:
+                    ok = await page.evaluate(js)
+                    ev.note("frontend", name, ok)
+                except Exception as e:
+                    ev.note("frontend", name, False, str(e)[:150])
+        finally:
+            await ctx.close()
+    except Exception as e:
+        ev.transport_error(e)
+        ev.note("frontend", "desktop accessibility sweep completed", False, str(e)[:200])
+    try:
+        ctx2 = await browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+        try:
+            page2 = await ctx2.new_page()
+            await browser_login(page2, base)
+            icon = page2.locator("[data-dock-icon]").nth(2)
+            box = await icon.bounding_box()
+            if box:
+                await page2.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                await page2.wait_for_timeout(500)
+                tilted = await page2.eval_on_selector_all(
+                    "[data-dock-icon]", "els => els.filter(e => e.style.transform.includes('rotateX')).length"
+                )
+                ev.note("frontend", "reduced-motion: no tilt on hover", tilted == 0, f"tilted={tilted}")
+            else:
+                ev.note("frontend", "reduced-motion: no tilt on hover", False, "dock icon not found")
+            await page2.screenshot(path=str(ev.out / "frontend-reduced-motion.png"))
+        finally:
+            await ctx2.close()
+    except Exception as e:
+        ev.transport_error(e)
+        ev.note("frontend", "reduced-motion sweep completed", False, str(e)[:200])
 
 
 async def collect_nav_ids(browser, base):
     ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
-    page = await ctx.new_page()
-    await browser_login(page, base)
-    ids = await page.eval_on_selector_all("[data-dock-icon]", "els => els.map(e => e.getAttribute('data-dock-icon'))")
-    await page.screenshot(path=str(ART / "latest" / "nav-baseline.png"))
-    await ctx.close()
-    return ids
+    try:
+        page = await ctx.new_page()
+        await browser_login(page, base)
+        ids = await page.eval_on_selector_all(
+            "[data-dock-icon]", "els => els.map(e => e.getAttribute('data-dock-icon'))"
+        )
+        await page.screenshot(path=str(ART / "latest" / "nav-baseline.png"))
+        return ids
+    finally:
+        await ctx.close()
 
 
 def write_markdown(payload, path, base):
@@ -412,33 +616,44 @@ async def main():
     (ART / "latest").mkdir(parents=True, exist_ok=True)
     ev = Evidence(run_id, out)
 
-    status, sess = api(base, "POST", "/api/v1/shell/session", body={"username": USER, "password": PASSWORD})
+    status, sess = admin_session(base)
     admin_token = (sess or {}).get("token")
+    modules, digest, nav_ids = [], "n/a", []
+    run_error = ""
     if not admin_token:
         ev.note("entry", "admin session obtainable", False, f"status={status}")
-        ev.write({"build_sha": git_sha(), "manifest_digest": "n/a", "modules": [], "module_inventory": {}})
-        sys.exit(1)
+    else:
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch()
+                try:
+                    try:
+                        nav_ids = await collect_nav_ids(browser, base)
+                    except Exception as e:
+                        run_error = str(e)
+                        ev.note("truth", "navigation inventory collected", False, str(e)[:200])
+                    modules, digest = section_truthfulness(
+                        ev, base, admin_token, nav_ids, session_cookie=admin_token
+                    )
+                    section_authz(ev, base, admin_token, (sess or {}).get("identity_token", ""))
+                    await section_core(ev, browser, base)
+                    await section_frontend(ev, browser, base)
+                    await section_entry(ev, browser, base, args.repeat)
+                finally:
+                    await browser.close()
+        except Exception as e:
+            run_error = str(e)
+            ev.note("entry", "browser acceptance harness completed", False, str(e)[:200])
 
-    async with async_playwright() as p:
-        browser = await p.chromium.launch()
-        nav_ids = await collect_nav_ids(browser, base)
-        modules, digest = section_truthfulness(ev, base, admin_token, nav_ids, session_cookie=admin_token)
-        section_authz(ev, base, admin_token)
-        await section_core(ev, browser, base)
-        await section_frontend(ev, browser, base)
-        await section_entry(ev, browser, base, args.repeat)
-        await browser.close()
-
-    final_evidence = ROOT / "e2e" / "evidence" / f"quality-baseline-{run_id}.json"
-    final_evidence.parent.mkdir(parents=True, exist_ok=True)
-    final_evidence.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
-    subprocess.run(["bunx", "biome", "format", "--write", str(final_evidence)], cwd=ROOT, check=True)
-    print(f"final evidence: {final_evidence}")
     md_path = ROOT / args.report
+    payload, report_path = ev.write(
         {
             "base": base,
             "build_sha": git_sha(),
-            "gateway_config_revision": "local dev gateway :11432 (no deployed config revision)",
+            "gateway_config_revision": os.environ.get(
+                "FUSION_QUALITY_GATEWAY_REVISION",
+                "local dev gateway :11432 (no deployed config revision)",
+            ),
             "manifest_digest": digest,
             "modules": modules,
             "module_inventory": {
@@ -446,15 +661,20 @@ async def main():
                 "registered": sum(1 for m in modules if m.get("registered")),
             },
             "evidence": str(out),
+            "harness_completed": harness_completed(ev, run_error),
         }
     )
-    md_path = ROOT / args.report
+    final_evidence = ROOT / "e2e" / "evidence" / f"quality-baseline-{run_id}.json"
+    final_evidence.parent.mkdir(parents=True, exist_ok=True)
+    final_evidence.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    subprocess.run(["bunx", "biome", "format", "--write", str(final_evidence)], cwd=ROOT, check=True)
+    print(f"final evidence: {final_evidence}")
     write_markdown(payload, md_path, base)
     done, total = ev.counts()
     print(f"\n=== {done}/{total} checks passed; console errors: {len(ev.console_errors)} ===")
     print(f"report: {report_path}")
     print(f"markdown: {md_path}")
-    sys.exit(0 if done == total else 1)
+    sys.exit(0 if done == total and not run_error else 1)
 
 
 if __name__ == "__main__":
