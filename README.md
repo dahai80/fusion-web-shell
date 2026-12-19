@@ -93,6 +93,12 @@ Shell host implemented (issues #1-#7 plus PRD/UI-spec gap items):
 
 Gateway-side APIs (session, RBAC, manifest registry, static hosting) live in `fusion-gateway` per PRD R-1 and are required for end-to-end runs.
 
+## Standing quality bar (issue #227, parent fusion#18)
+
+`e2e/quality_gate_e2e.py` is the production-entry acceptance suite: it runs against the gateway-fronted host (:11432), never the dev server, and emits a machine-readable report plus a markdown baseline (`docs/quality-bar-baseline.md`). Coverage follows the six win conditions: entry reliability (n>=30 login/reload/deep-link/logout samples, redirect-loop and console-error accounting), authorization correctness (unauthenticated + wrong-role probes with side-effect checks, disposable auditor fixture), module truthfulness (registry state vs rendered navigation vs route reachability), core interactions (composer submit/stop, module iframe mount + honest degradation), frontend contract (a11y sweep incl. reduced-motion parity), release gate (build SHA, manifest digest, evidence paths).
+
+Run: `python3 e2e/quality_gate_e2e.py --repeat 30` (artifacts in `e2e/artifacts/quality/<run-id>/`, git-ignored). The issue stays open for recurring evidence; each run must reuse the same manifest inventory or record additions/removals.
+
 ## Host GUI Upgrade (issue #24, fusion-all-gui-1020 §5)
 
 - **⌘K command palette (G4/C1)** — global overlay (`⌘K` / `Ctrl+K`), three aggregated sources: navigation (modules + sub-page deep links), quick actions (new workflow / run graph / load model, only for granted modules), and cross-module search via manifest `searchProviders` (`GET <endpoint>?q=<query>` → `{items:[{title, route?}]}`, debounced, per-provider failure isolation).
