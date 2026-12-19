@@ -38,6 +38,13 @@ Fusion 统一前端宿主（union-web host）—— fusion-* 系列模块的统�
 
 网关侧 API（登录/RBAC/Manifest 注册中心/静态托管）在 `fusion-gateway` 仓内实现（PRD R-1），端到端联调依赖其就绪。
 
+## 常驻质量门（issue #227，父 issue fusion#18）
+
+- 生产入口验收套件：`e2e/quality_gate_e2e.py`（标准库 HTTP + Playwright；直连网关 `:11432`，不以 dev server 代替）
+- 六类检查：30 次登录/CAPTCHA/SSO 返回/刷新/退出/深链样本；未登录/已登录/错误角色鉴权及副作用；注册中心/导航/实际路由一致性；Composer、流式停止、iframe 挂载与诚实降级；UI 规范/无障碍；构建 SHA、manifest 摘要与机器可读证据
+- 运行：`python3 e2e/quality_gate_e2e.py --repeat 30`。输出 `docs/quality-bar-baseline.md` 和 git 忽略的 `e2e/artifacts/quality/<run-id>/report.json` 及截图；有失败时非零退出
+- 该 issue 是常驻门禁：每次可发布候选都要重跑并附上最新证据，不是一次性回归报告
+
 ## 宿主 GUI 升级（issue #24，fusion-all-gui-1020 §5）
 
 - **⌘K 命令面板（G4/C1）** — 全局浮层（`⌘K` / `Ctrl+K`），三源聚合：导航（模块 + 子页深链）、快速执行（新建工作流 / 运行图 / 加载模型，仅对已授权模块显示）、跨模块搜索（manifest `searchProviders`，`GET <endpoint>?q=<query>` → `{items:[{title, route?}]}`，防抖、单 provider 失败隔离）。
