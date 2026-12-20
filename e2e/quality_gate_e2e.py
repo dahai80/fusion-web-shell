@@ -226,14 +226,27 @@ async def section_entry(ev, browser, base, repeat):
             # back to the shell root for the logout leg
             await page.goto(base + "/", wait_until="domcontentloaded")
             await page.wait_for_selector("[data-topbar]", state="attached", timeout=15000)
-            # logout via the user menu
+            # logout via the user menu; the menu mounts asynchronously, so
+            # wait for it instead of a fixed sleep (slow tunnels ran 26s-38s
+            # samples where 300ms regularly missed the mount)
             await page.locator("[data-topbar-user-toggle]").click()
-            await page.wait_for_timeout(300)
             logout = page.locator("[data-topbar-logout], button:has-text('退出'), button:has-text('Log out')").first
-            if await logout.count() > 0:
+            menu_open = True
+            try:
+                await logout.wait_for(state="visible", timeout=5000)
+            except Exception:
+                menu_open = False
+            if menu_open:
                 await logout.click()
-                await page.wait_for_timeout(800)
-                back_at_login = await page.locator("input#username").count() > 0
+                # portal load latency varies (SSH tunnels ran 4s-38s samples);
+                # a fixed sleep produced false logout failures on slow paths
+                try:
+                    await page.wait_for_selector(
+                        "input#username", state="attached", timeout=20000
+                    )
+                    back_at_login = True
+                except Exception:
+                    back_at_login = await page.locator("input#username").count() > 0
             else:
                 back_at_login = False
             looped = len([u for u in redirects if u.rstrip("/").endswith("/auth")]) > 3

@@ -1,0 +1,668 @@
+{
+    "run_id": "20261220T022241Z",
+    "generated_at": "2026-12-20T02:25:56.326329+00:00",
+    "completed": 55,
+    "total": 56,
+    "sections": {
+        "truth": [
+            {
+                "name": "registry readable",
+                "ok": true,
+                "detail": "n=9"
+            },
+            {
+                "name": "hidden business modules absent from nav",
+                "ok": true,
+                "detail": "leaked=[]"
+            },
+            {
+                "name": "empty ai-speech group dropped",
+                "ok": true,
+                "detail": "groups=[]"
+            },
+            {
+                "name": "registry health agrees with route reachability",
+                "ok": true,
+                "detail": "no mismatch"
+            }
+        ],
+        "authz": [
+            {
+                "name": "unauthenticated GET /api/v1/shell/manifests rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated GET /api/v1/shell/me rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated GET /api/v1/shell/users rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "unauthenticated user create rejected",
+                "ok": true,
+                "detail": "status=401"
+            },
+            {
+                "name": "no ghost user persisted after denied create",
+                "ok": true,
+                "detail": "n_users=1"
+            },
+            {
+                "name": "wrong-role identity fixture issues non-admin shell session",
+                "ok": true,
+                "detail": "identity_status=201 session_status=200 roles=['viewer']"
+            },
+            {
+                "name": "viewer denied GET /api/v1/shell/users",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer denied GET /api/v1/shell/roles",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer cannot create admin user",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "viewer cannot mutate menu permissions",
+                "ok": true,
+                "detail": "status=403"
+            },
+            {
+                "name": "no privilege-escalated user persisted",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "viewer sees RBAC-filtered registry",
+                "ok": true,
+                "detail": "status=200 n=9"
+            },
+            {
+                "name": "identity fixture membership removed",
+                "ok": true,
+                "detail": "status=200"
+            }
+        ],
+        "core": [
+            {
+                "name": "composer renders on home",
+                "ok": true,
+                "detail": "elements=1"
+            },
+            {
+                "name": "composer real backend request + observed cancel control",
+                "ok": false,
+                "detail": "http_statuses=[403] stop_present=False streaming_recovery_unverified=True"
+            },
+            {
+                "name": "module iframe coverage recorded",
+                "ok": true,
+                "detail": "fusion-supervisor not registered; active_iframe=none"
+            }
+        ],
+        "frontend": [
+            {
+                "name": "rail landmark has accessible nav",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "dock icons expose aria-label",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "no horizontal overflow at 1440px",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "focus visible on rail icon",
+                "ok": true,
+                "detail": ""
+            },
+            {
+                "name": "reduced-motion: no tilt on hover",
+                "ok": true,
+                "detail": "tilted=0"
+            }
+        ],
+        "entry": [
+            {
+                "name": "captcha surface recorded",
+                "ok": true,
+                "detail": "elements=0"
+            },
+            {
+                "name": "sample 01: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "3.0s logout_ok=True auth_redirects=7 auth_present=True"
+            },
+            {
+                "name": "sample 02: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.1s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 03: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "9.5s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 04: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "5.3s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 05: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "6.1s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 06: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "3.7s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 07: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "3.5s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 08: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.4s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 09: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "5.1s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 10: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.3s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 11: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.4s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 12: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.7s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 13: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "8.8s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 14: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "6.4s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 15: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "7.9s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 16: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "5.2s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 17: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "3.8s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 18: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.5s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 19: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "2.2s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 20: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.3s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 21: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "7.8s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 22: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "8.6s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 23: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.5s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 24: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.6s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 25: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "9.3s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 26: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "6.7s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 27: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "5.3s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 28: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "5.4s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 29: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "3.8s logout_ok=True auth_redirects=6 auth_present=True"
+            },
+            {
+                "name": "sample 30: login/reload/deep-link/logout",
+                "ok": true,
+                "detail": "4.5s logout_ok=True auth_redirects=6 auth_present=True"
+            }
+        ]
+    },
+    "console_errors": [
+        "console: [manifests] load failed Error: unauthorized\n    at iy.request (http://127.0.0.1:16331/assets/index-m-cwiajx.js:57:60899)\n    at async Object.load (http://127.0.0.1:16331/assets/index-m-cwiajx.js:227:8",
+        "console: [model-policy] load failed Error: session token revoked\n    at iy.request (http://127.0.0.1:16331/assets/index-m-cwiajx.js:57:61251)\n    at async Object.load (http://127.0.0.1:16331/assets/index-m-cwi",
+        "console: [manifests] load failed Error: unauthorized\n    at iy.request (http://127.0.0.1:16331/assets/index-m-cwiajx.js:57:60899)\n    at async Object.load (http://127.0.0.1:16331/assets/index-m-cwiajx.js:227:8",
+        "console: [model-policy] load failed Error: session token revoked\n    at iy.request (http://127.0.0.1:16331/assets/index-m-cwiajx.js:57:61251)\n    at async Object.load (http://127.0.0.1:16331/assets/index-m-cwi",
+        "console: [model-policy] load failed Error: session token revoked\n    at iy.request (http://127.0.0.1:16331/assets/index-m-cwiajx.js:57:61251)\n    at async Object.load (http://127.0.0.1:16331/assets/index-m-cwi"
+    ],
+    "http_failures": [],
+    "base": "http://127.0.0.1:16331",
+    "build_sha": "7ef00e85116e07fb15aba8118a2d0b598c637a14",
+    "gateway_config_revision": "local dev gateway :11432 (no deployed config revision)",
+    "manifest_digest": "3b152f10241f2604d33670eb90b5b64be33e0ee89dd53d520a3a298e86631187",
+    "modules": [
+        {
+            "id": "fusion-office-documents",
+            "title": "Documents",
+            "title_en": "Documents",
+            "version": "1.0.0",
+            "path": "/office/documents",
+            "icon": "FileText",
+            "entry": "/shell/fusion-office-documents/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11485",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 1,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:42.619139424+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-spreadsheet",
+            "title": "Spreadsheet",
+            "title_en": "Spreadsheet",
+            "version": "1.0.0",
+            "path": "/office/spreadsheet",
+            "icon": "Table2",
+            "entry": "/shell/fusion-office-spreadsheet/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11486",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 2,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:42.619907396+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-presentation",
+            "title": "Presentation",
+            "title_en": "Presentation",
+            "version": "1.0.0",
+            "path": "/office/presentation",
+            "icon": "Presentation",
+            "entry": "/shell/fusion-office-presentation/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11487",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 3,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:42.621415103+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-pdf",
+            "title": "PDF",
+            "title_en": "PDF",
+            "version": "1.0.0",
+            "path": "/office/pdf",
+            "icon": "FileSearch",
+            "entry": "/shell/fusion-office-pdf/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11488",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 4,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:42.622895022+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-office-pm",
+            "title": "Projects",
+            "title_en": "Projects",
+            "version": "1.0.0",
+            "path": "/office/pm",
+            "icon": "SquareKanban",
+            "entry": "/shell/fusion-office-pm/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11489",
+            "group": "fusion-office",
+            "group_title": "Fusion Office",
+            "group_title_en": "Fusion Office",
+            "sort": 5,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:42.624313198+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-admin",
+            "title": "管理控制台",
+            "title_en": "Admin Console",
+            "version": "0.9.33",
+            "path": "/admin",
+            "entry": "/admin/",
+            "health": "/healthz",
+            "backend": "gateway",
+            "devices": ["desktop"],
+            "category": "governance",
+            "sort": 20,
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:48.595574901+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-cowork",
+            "title": "Cowork",
+            "title_en": "Cowork",
+            "version": "0.1.1",
+            "path": "/cowork",
+            "icon": "GitBranch",
+            "entry": "/shell/fusion-cowork/",
+            "health": "http://127.0.0.1:11432/shell/fusion-cowork/health",
+            "backend": "http://127.0.0.1:11432/shell/fusion-cowork/",
+            "devices": ["desktop", "mobile-readonly"],
+            "category": "platform",
+            "upstream": "http://127.0.0.1:11461",
+            "searchProviders": [
+                {
+                    "id": "cowork",
+                    "label": "工作流/运行/空间",
+                    "label_en": "Workflows/Runs/Modules",
+                    "endpoint": "/shell/fusion-cowork/api/search"
+                }
+            ],
+            "pages": [
+                {
+                    "route": "/home",
+                    "title": "首页",
+                    "title_en": "Home",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/workflows",
+                    "title": "工作流",
+                    "title_en": "Workflows",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/delegate",
+                    "title": "AI 委托",
+                    "title_en": "Delegate",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/canvas",
+                    "title": "画布",
+                    "title_en": "Canvas",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/runs",
+                    "title": "运行记录",
+                    "title_en": "Runs",
+                    "tier": "primary",
+                    "landmark": "Results"
+                },
+                {
+                    "route": "/workitems",
+                    "title": "任务账单",
+                    "title_en": "Task bill",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/sessions",
+                    "title": "会话",
+                    "title_en": "Sessions",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/spaces",
+                    "title": "协作空间",
+                    "title_en": "Spaces",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/approvals",
+                    "title": "审批",
+                    "title_en": "Approvals",
+                    "tier": "primary",
+                    "landmark": "Results"
+                },
+                {
+                    "route": "/admin",
+                    "title": "管理台",
+                    "title_en": "Admin",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/m",
+                    "title": "移动端",
+                    "title_en": "Mobile",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/skills",
+                    "title": "技能",
+                    "title_en": "Skills",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/extensions",
+                    "title": "扩展",
+                    "title_en": "Extensions",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/wizard",
+                    "title": "Onboarding 向导",
+                    "title_en": "Onboarding Wizard",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/permissions",
+                    "title": "权限规则",
+                    "title_en": "Permissions",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/benchmark",
+                    "title": "基准测试",
+                    "title_en": "Benchmark",
+                    "tier": "primary",
+                    "landmark": "Home"
+                },
+                {
+                    "route": "/system",
+                    "title": "系统",
+                    "title_en": "System",
+                    "tier": "settings"
+                },
+                {
+                    "route": "/team",
+                    "title": "团队",
+                    "title_en": "Team",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/capabilities",
+                    "title": "能力市场",
+                    "title_en": "Capabilities",
+                    "tier": "primary",
+                    "landmark": "Spaces"
+                },
+                {
+                    "route": "/voice",
+                    "title": "语音面板",
+                    "title_en": "Voice",
+                    "tier": "primary",
+                    "landmark": "Run · Delegate"
+                },
+                {
+                    "route": "/governance",
+                    "title": "治理",
+                    "title_en": "Governance",
+                    "tier": "primary",
+                    "landmark": "Govern"
+                },
+                {
+                    "route": "/pipeline",
+                    "title": "交付管线",
+                    "title_en": "Pipeline",
+                    "tier": "primary",
+                    "landmark": "Build"
+                },
+                {
+                    "route": "/demand",
+                    "title": "需求引擎",
+                    "title_en": "Demand",
+                    "tier": "primary",
+                    "landmark": "Build"
+                }
+            ],
+            "notifications": [
+                {
+                    "id": "approvals",
+                    "label": "审批",
+                    "label_en": "Approvals",
+                    "endpoint": "/shell/fusion-cowork/api/notifications/approvals",
+                    "kind": "approvals"
+                },
+                {
+                    "id": "runs",
+                    "label": "终态运行",
+                    "label_en": "Terminal runs",
+                    "endpoint": "/shell/fusion-cowork/api/notifications/runs",
+                    "kind": "runs"
+                }
+            ],
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:48.597755187+08:00",
+            "registered": true,
+            "unreachable": false
+        },
+        {
+            "id": "fusion-design",
+            "title": "AI 设计工作台",
+            "title_en": "AI Design Workbench",
+            "version": "0.1.27",
+            "path": "/design",
+            "icon": "Palette",
+            "entry": "/shell/fusion-design/workbench.html",
+            "health": "http://localhost:11432/shell/fusion-design/api/health",
+            "backend": "http://localhost:11432/design-api",
+            "devices": ["desktop"],
+            "category": "domain",
+            "upstream": "http://127.0.0.1:11493",
+            "status": "unreachable",
+            "last_heartbeat": "2026-12-19T13:50:06.149976647+08:00",
+            "registered": true,
+            "unreachable": true
+        },
+        {
+            "id": "fusion-ops",
+            "title": "Ops Reports",
+            "title_en": "Ops Reports",
+            "path": "/ops",
+            "entry": "/shell/fusion-ops/",
+            "health": "/healthz",
+            "devices": ["desktop"],
+            "category": "governance",
+            "upstream": "http://127.0.0.1:11400",
+            "status": "online",
+            "last_heartbeat": "2026-12-20T10:22:48.598164128+08:00",
+            "registered": true,
+            "unreachable": false
+        }
+    ],
+    "module_inventory": {
+        "total": 9,
+        "registered": 9
+    },
+    "evidence": "/Users/dahai/fusion/fusion-web-shell/e2e/artifacts/quality/20261220T022241Z",
+    "harness_completed": true
+}
