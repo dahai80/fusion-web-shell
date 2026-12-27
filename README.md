@@ -19,6 +19,8 @@ source_of_truth:
 Fusion unified web shell — the host of the fusion-* union web frontend.
 
 Single entry (`fusion-gateway` :11432), unified login + RBAC, per-tab same-origin iframe modules, KeepAlive tabs, hot-pluggable manifest registry, H5 responsive.
+Self-hosted, local-first web platform: React SPA host with SSO, RBAC, same-origin iframe sandboxing and a hot-pluggable module manifest registry - one gateway entry for all fusion-* web apps.
+
 
 ## Unified auth portal (issues #125/#126)
 
